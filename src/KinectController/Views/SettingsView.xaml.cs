@@ -41,6 +41,8 @@ public partial class SettingsView : UserControl, IPage
         StartHiddenBox.IsChecked = S.StartMinimized;
         AutostartBox.IsChecked = IsAutostart();
         LockSoundBox.IsChecked = S.LockSound;
+        SeatedBox.IsChecked = S.Kinect1Seated;
+        SeatedBox.Visibility = Hub.Kinect1Installed ? Visibility.Visible : Visibility.Collapsed;
         SnapLevel.Value = S.Snap.MinLevelDb;
         RayBox.SelectedIndex = (int)S.PointingModel;
         DwellSlider.Value = S.DwellSeconds;
@@ -116,6 +118,7 @@ public partial class SettingsView : UserControl, IPage
         S.MinimizeToTray = TrayBox.IsChecked == true;
         S.StartMinimized = StartHiddenBox.IsChecked == true;
         S.LockSound = LockSoundBox.IsChecked == true;
+        S.Kinect1Seated = SeatedBox.IsChecked == true;
         Hub.Apply(rebuild: false);
     }
 

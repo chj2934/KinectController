@@ -19,6 +19,9 @@
     <NoWarn>$(NoWarn);MSB3277;NU1701;WFAC010</NoWarn>
     <!-- The real assembly lives in the GAC. The copy under "Microsoft SDKs\Kinect\...\Assemblies" is reference-only and cannot be loaded. -->
     <KinectAssembly>$(SystemRoot)\Microsoft.NET\assembly\GAC_64\Microsoft.Kinect\v4.0_2.0.0.0__31bf3856ad364e35\Microsoft.Kinect.dll</KinectAssembly>
+    <!-- Kinect v2 support is compiled in when its SDK/runtime is installed. Kinect v1 support needs nothing at build
+         time: it finds the Kinect SDK 1.8 when the app runs. -->
+    <DefineConstants Condition="Exists('$(KinectAssembly)')">$(DefineConstants);KINECT2</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="Microsoft.Kinect">
+    <Reference Include="Microsoft.Kinect" Condition="Exists('$(KinectAssembly)')">
       <HintPath>$(KinectAssembly)</HintPath>
       <Private>true</Private>
     </Reference>
@@ -37,7 +40,7 @@
   </ItemGroup>
 
   <Target Name="CheckKinectRuntime" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(KinectAssembly)')">
-    <Error Text="Kinect for Windows Runtime 2.0 was not found at $(KinectAssembly). Install the Kinect for Windows SDK 2.0 or Runtime 2.0." />
+    <Message Importance="high" Text="Kinect for Windows SDK 2.0 not found: building without Kinect v2 support (a Kinect v1 will still work if its SDK 1.8 is installed)." />
   </Target>
 
 </Project>

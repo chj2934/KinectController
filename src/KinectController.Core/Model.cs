@@ -230,6 +230,9 @@ public sealed class Settings
     public double LockGraceMs { get; set; } = 500;
     public double DwellSeconds { get; set; } = 1.5;
 
+    /// <summary>Kinect v1 only: use its seated mode, which tracks just the upper body (for sitting at a desk).</summary>
+    public bool Kinect1Seated { get; set; }
+
     public int CountdownSeconds { get; set; } = 5;
     public int ExamplesPerSession { get; set; } = 5;
 

@@ -1,29 +1,14 @@
-using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using KinectController.Core;
 using KinectController.Core.Simulation;
+#if KINECT2
 using K = Microsoft.Kinect;
+#endif
 
 namespace KinectController.Services;
 
-/// <summary>Where skeleton frames and microphone audio come from: the real Kinect, or the built-in demo figure.</summary>
-public interface ISensor : IDisposable
-{
-    bool Available { get; }
-    string Status { get; }
-    /// <summary>Sensor height above the floor in metres, or 0 if the floor is not in view.</summary>
-    float SensorHeight { get; }
-    event Action? StatusChanged;
-    void Start();
-}
-
-public static class Clock
-{
-    /// <summary>Seconds on a monotonic clock shared by skeleton frames and audio.</summary>
-    public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-}
-
+#if KINECT2
 /// <summary>
 /// Opens the Kinect v2 and feeds the engine: body frames (levelled against gravity, the followed person's
 /// joints smoothed) and the microphone array's audio. Kinect callbacks arrive on the SDK's own threads,
@@ -43,7 +28,9 @@ public sealed class KinectService : ISensor
     private ulong _followed;
     private double _lastFault = double.NegativeInfinity;
 
-    public bool Available { get; private set; }
+    public SensorPresence Presence { get; private set; } = SensorPresence.Searching;
+    public bool Available => Presence == SensorPresence.Ready;
+    public bool HandShapes => true;
     public string Status { get; private set; } = "Starting the Kinect…";
     public float SensorHeight => _world.SensorHeight;
     public event Action? StatusChanged;
@@ -64,8 +51,8 @@ public sealed class KinectService : ISensor
         try
         {
             _sensor = K.KinectSensor.GetDefault();
-            _sensor.IsAvailableChanged += (_, e) => SetStatus(e.IsAvailable,
-                e.IsAvailable ? "Kinect connected" : "Kinect not detected – check its power and USB 3 cable");
+            _sensor.IsAvailableChanged += (_, e) => SetStatus(e.IsAvailable ? SensorPresence.Ready : SensorPresence.Searching,
+                e.IsAvailable ? "Kinect v2 connected" : "Kinect v2 not detected – check its power and USB 3 cable");
 
             _bodies = new K.Body[_sensor.BodyFrameSource.BodyCount];
             _bodyReader = _sensor.BodyFrameSource.OpenReader();
@@ -76,18 +63,19 @@ public sealed class KinectService : ISensor
             _audioReader.FrameArrived += OnAudioFrame;
 
             _sensor.Open();
-            SetStatus(_sensor.IsAvailable, _sensor.IsAvailable ? "Kinect connected" : "Looking for the Kinect…");
+            SetStatus(_sensor.IsAvailable ? SensorPresence.Ready : SensorPresence.Searching,
+                _sensor.IsAvailable ? "Kinect v2 connected" : "Looking for the Kinect v2…");
             _stop.Wait();
         }
-        catch (Exception e) when (e is InvalidOperationException or DllNotFoundException or BadImageFormatException or COMException or FileNotFoundException)
+        catch (Exception e) when (e is InvalidOperationException or DllNotFoundException or BadImageFormatException or COMException or FileNotFoundException or TypeInitializationException)
         {
-            SetStatus(false, "Kinect runtime problem: " + e.Message);
+            SetStatus(SensorPresence.NoRuntime, "Kinect v2 software problem: " + (e.InnerException ?? e).Message);
         }
     }
 
-    private void SetStatus(bool available, string status)
+    private void SetStatus(SensorPresence presence, string status)
     {
-        Available = available;
+        Presence = presence;
         Status = status;
         StatusChanged?.Invoke();
     }
@@ -216,6 +204,24 @@ public sealed class KinectService : ISensor
         }
     }
 }
+#else
+/// <summary>Stands in for the Kinect v2 service when the app was built without the Kinect v2 SDK.</summary>
+public sealed class KinectService : ISensor
+{
+    public KinectService(ControllerEngine engine)
+    {
+    }
+
+    public SensorPresence Presence => SensorPresence.NoRuntime;
+    public bool Available => false;
+    public bool HandShapes => true;
+    public string Status => "Kinect v2 support was not built in (the Kinect for Windows SDK 2.0 was not installed when this copy was built)";
+    public float SensorHeight => 0;
+    public event Action? StatusChanged { add { } remove { } }
+    public void Start() { }
+    public void Dispose() { }
+}
+#endif
 
 /// <summary>
 /// Demo mode: an animated figure that waves, throws and points, so the app can be explored (and its screens
@@ -226,7 +232,9 @@ public sealed class DemoSensor : ISensor
     private readonly ControllerEngine _engine;
     private readonly CancellationTokenSource _cts = new();
 
+    public SensorPresence Presence => SensorPresence.Ready;
     public bool Available => true;
+    public bool HandShapes => true;
     public string Status => "Demo mode – simulated person";
     public float SensorHeight => 1.0f;
     public event Action? StatusChanged;

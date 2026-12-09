@@ -95,7 +95,9 @@ public static class GestureTrainer
         return data;
     }
 
-    public static GestureModel Build(GestureDef def, GestureData data)
+    /// <param name="handShapes">False when the sensor in use cannot tell an open hand from a closed one (a Kinect v1):
+    /// hand shape is then left out even if the recordings had it, since it would never match live.</param>
+    public static GestureModel Build(GestureDef def, GestureData data, bool handShapes = true)
     {
         var all = data.Examples.Where(e => !e.Negative).ToList();
         var pos = all.Where(e => e.FrameCount >= MinFrames).ToList();
@@ -113,8 +115,8 @@ public static class GestureTrainer
         // that is clearly what was meant, so work the focus out from the takes instead.
         var hands = def.Hands == HandsMode.Both && model.ShownBothSides ? HandsMode.Auto : def.Hands;
 
-        if (def.Kind == GestureKind.Pose) BuildPose(model, pos, raw, flipped, hands);
-        else BuildMotion(model, pos, raw, flipped, neg, hands);
+        if (def.Kind == GestureKind.Pose) BuildPose(model, pos, raw, flipped, hands, handShapes);
+        else BuildMotion(model, pos, raw, flipped, neg, hands, handShapes);
         return model;
     }
 
@@ -211,7 +213,7 @@ public static class GestureTrainer
         public float[]? Signal, Noise;          // per slot; null when fewer than three takes agree
     }
 
-    private static void BuildMotion(GestureModel model, List<GestureExample> pos, List<float[]> raw, bool[] flipped, List<GestureExample> neg, HandsMode hands)
+    private static void BuildMotion(GestureModel model, List<GestureExample> pos, List<float[]> raw, bool[] flipped, List<GestureExample> neg, HandsMode hands, bool handShapes)
     {
         var def = model.Def;
         bool mirror = model.EitherSide;
@@ -260,7 +262,8 @@ public static class GestureTrainer
             }
 
             // 3. Hand open/closed: only if the sensor could actually see it, and it changed the same way each time.
-            foreach (var arm in parts.Where(p => p is BodyPart.RightArm or BodyPart.LeftArm))
+            var arms = handShapes ? parts.Where(p => p is BodyPart.RightArm or BodyPart.LeftArm) : Enumerable.Empty<BodyPart>();
+            foreach (var arm in arms)
             {
                 int g = Array.FindIndex(Slots, s => s.Part == arm && s.Grip);
                 float known = a.Kept.Min(i => GripKnownShare(pos[i], arm));
@@ -590,7 +593,7 @@ public static class GestureTrainer
 
     // ------------------------------------------------------------------ poses
 
-    private static void BuildPose(GestureModel model, List<GestureExample> pos, List<float[]> raw, bool[] flipped, HandsMode hands)
+    private static void BuildPose(GestureModel model, List<GestureExample> pos, List<float[]> raw, bool[] flipped, HandsMode hands, bool handShapes)
     {
         var def = model.Def;
 
@@ -615,7 +618,7 @@ public static class GestureTrainer
         {
             // Hand shape counts only if the sensor could see it and it was the same throughout (a held fist, an open palm).
             int g = Array.FindIndex(Slots, s => s.Part == arm && s.Grip);
-            if (pos.Min(e => GripKnownShare(e, arm)) < 0.6f) continue;
+            if (!handShapes || pos.Min(e => GripKnownShare(e, arm)) < 0.6f) continue;
             double sum = 0, sumSq = 0; int count = 0;
             foreach (var r in raw)
                 for (int t = 0; t < r.Length / Dim; t++) { double v = r[t * Dim + Slots[g].Offset]; sum += v; sumSq += v * v; count++; }

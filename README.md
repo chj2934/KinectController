@@ -1,14 +1,21 @@
 # Kinect Controller
 
-Control your PC and room with gestures seen by a Kinect v2: throw your headphones at the TV to move the
-sound there, point at a lamp and snap your fingers to switch it.
+Control your PC and room with gestures seen by a Kinect (v2, or v1 / Xbox 360): throw your headphones at the
+TV to move the sound there, point at a lamp and snap your fingers to switch it.
 
 ## Run it
 
 Double-click `run.cmd` (it builds on first use). `run.cmd --demo` starts it with a simulated person and
 sample gestures, and never touches real devices.
 
-Needs: Windows, the Kinect for Windows SDK or Runtime 2.0, and the .NET 8 SDK.
+Needs: Windows, the .NET 8 SDK, and the software for your Kinect:
+
+- **Kinect v2** (Kinect for Xbox One / Kinect for Windows v2): the Kinect for Windows SDK 2.0 (or Runtime 2.0).
+- **Kinect v1** (Kinect for Xbox 360 / Kinect for Windows v1): the Kinect for Windows SDK 1.8. A Kinect for
+  Xbox 360 needs the full SDK, not just the runtime, and its power/USB adapter.
+
+The app uses whichever Kinect is plugged in (the v2 if both are). Kinect v2 support is built in when its SDK
+is installed at build time; Kinect v1 support needs nothing at build time and finds the SDK 1.8 when it runs.
 
 ## Setting it up
 
@@ -44,8 +51,10 @@ any accuracy work: they show what the sensor really reports, which is messier th
     takes are the odd ones out, how much each joint can be trusted, and how strict the match should be.
   - `Engine.cs` - feeds frames and audio through recognition, matches results to rules, runs actions.
   - `Actions/` - Voicemeeter (Remote API), Philips Hue (local bridge API v2), key presses, programs, HTTP.
+  - `Sensors/Kinect1.cs` - the Kinect v1, through the SDK 1.8 loaded at run time, converted to the same
+    25-joint layout as the Kinect v2.
   - `Simulation/` - a synthetic skeleton used by the tests and demo mode.
-- `src/KinectController` - the WPF app: Kinect input, the screens, tray icon, sounds.
+- `src/KinectController` - the WPF app: Kinect v2 input, the screens, tray icon, sounds.
 - `tests/KinectController.Tests` - `dotnet test` drives the whole engine with synthetic people and audio.
 
 Your gestures, targets and rules are saved in `%AppData%\KinectController`.
@@ -59,3 +68,15 @@ which is a quick way to check the layout after changing the UI.
   use the tray icon to pause or exit.
 - Targets are positions relative to the Kinect. If you move the sensor, redo the pointing samples.
 - Only one person is followed at a time: whoever was in view first, otherwise the closest.
+
+## With a Kinect v1
+
+- It cannot tell an open hand from a closed one. Gestures are matched on movement alone (ones recorded with
+  a Kinect v2 are re-learnt that way automatically), and "point and grip" rules do not work: use a snap or
+  "keep pointing" instead.
+- If you sit at a desk, tick "Kinect v1: follow only my upper body" in Settings. It switches on the sensor's
+  seated mode, which keeps track of your head, shoulders and arms when the desk hides the rest of you.
+- Its tracking is coarser and jitterier than the v2's, so expect gestures to need more distinct movements and
+  targets to be further apart.
+- The Kinect v1 support is tested against a stand-in for its SDK (built from the real SDK 1.8's API), not yet
+  with a real sensor.

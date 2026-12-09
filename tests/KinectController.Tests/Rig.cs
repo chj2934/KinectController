@@ -12,6 +12,8 @@ internal sealed class Stage
     public readonly SyntheticBody Body;
     private readonly BodySmoother _smoother = new();
     public double T;
+    /// <summary>False for raw sensor frames, when what they are fed to does its own smoothing.</summary>
+    public bool Smooth = true;
 
     public Stage(int seed, float x = 0f, float z = 2.5f, float yaw = 0f, double startTime = 0, Action<SyntheticBody>? setup = null)
     {
@@ -23,7 +25,7 @@ internal sealed class Stage
     private BodyFrame Next()
     {
         var f = Body.Frame(T);
-        _smoother.Apply(f);
+        if (Smooth) _smoother.Apply(f);
         T += Dt;
         return f;
     }

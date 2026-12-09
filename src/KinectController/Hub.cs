@@ -2,6 +2,7 @@ using System.IO;
 using System.Numerics;
 using KinectController.Core;
 using KinectController.Core.Actions;
+using KinectController.Core.Sensors;
 using KinectController.Core.Simulation;
 using KinectController.Services;
 
@@ -36,11 +37,31 @@ public static class Hub
         ApplyHue();
         Engine = new ControllerEngine(Store, Runner, Sounds);
         if (demo) Engine.Armed = false; // the demo only shows what would happen; it never touches real devices
-        Sensor = demo ? new DemoSensor(Engine) : new KinectService(Engine);
+        Sensor = demo ? new DemoSensor(Engine) : CreateSensor();
+
+        // A Kinect v1 cannot see whether a hand is open or closed: re-learn gestures without that when one is in use.
+        // Done on this (the UI) thread, which is the one that edits gestures, so the two never overlap.
+        var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        Sensor.StatusChanged += () => ui.BeginInvoke(() =>
+        {
+            if (Sensor.Available) Engine.HandShapesVisible = Sensor.HandShapes;
+        });
 
         // Keep the encrypted connection to the Hue Bridge open so a gesture never waits for a handshake.
         _keepWarm = new System.Threading.Timer(_ => { if (!Demo) _ = Runner.Hue.WarmAsync(); }, null, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(4));
     }
+
+    /// <summary>Whichever Kinect is plugged in: a v2 if there is one, otherwise a v1.</summary>
+    private static ISensor CreateSensor()
+    {
+        var v2 = new KinectService(Engine);
+        var v1 = new Kinect1Sensor(Engine, Kinect1Api.Load, standAside: () => v2.Available, seated: () => Config.Settings.Kinect1Seated);
+        return new SensorChooser(v2, v1);
+    }
+
+    /// <summary>True when the Kinect v1 software is installed, so its options are worth showing.</summary>
+    public static bool Kinect1Installed => !Demo && (_kinect1Installed ??= Kinect1Api.FindAssembly() != null);
+    private static bool? _kinect1Installed;
 
     public static void ApplyHue()
     {

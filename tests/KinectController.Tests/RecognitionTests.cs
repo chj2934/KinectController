@@ -10,7 +10,7 @@ namespace KinectController.Tests;
 public class RecognitionTests
 {
     /// <summary>Demonstrations by a person standing in different places, facing slightly different ways, never moving quite the same.</summary>
-    private static List<GestureExample> Demos(Func<Motion> motion, int count, int seed)
+    internal static List<GestureExample> Demos(Func<Motion> motion, int count, int seed)
     {
         var rng = new Random(seed);
         var list = new List<GestureExample>();

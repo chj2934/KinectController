@@ -286,7 +286,7 @@ public partial class GesturesView : UserControl, IPage
     {
         if (_loading || _rec != null) return;
         _replay = (Examples.SelectedItem as ExampleRow)?.Example;
-        _replayStart = Services.Clock.Now;
+        _replayStart = Clock.Now;
     }
 
     private void OnBackToLive(object sender, RoutedEventArgs e)
@@ -325,7 +325,7 @@ public partial class GesturesView : UserControl, IPage
         {
             // Loop the recording at its own speed, pausing briefly on the last frame.
             double length = replay.Duration + 0.7;
-            double t = (Services.Clock.Now - _replayStart) % length;
+            double t = (Clock.Now - _replayStart) % length;
             int i = 0;
             while (i < replay.FrameCount - 1 && replay.Times[i + 1] - replay.Times[0] <= t) i++;
             Skeleton.Playback = replay.Frame(i);

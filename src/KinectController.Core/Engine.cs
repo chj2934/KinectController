@@ -78,6 +78,22 @@ public sealed class ControllerEngine
     /// <summary>When false, triggers are still detected and logged but no actions run.</summary>
     public bool Armed { get; set; } = true;
 
+    /// <summary>
+    /// Whether the sensor in use can tell an open hand from a closed one (a Kinect v1 cannot). When it cannot,
+    /// gestures are re-learnt without hand shape. Set it from the thread that edits the configuration.
+    /// </summary>
+    public bool HandShapesVisible
+    {
+        get => _handShapes;
+        set
+        {
+            if (_handShapes == value) return;
+            _handShapes = value;
+            Rebuild();
+        }
+    }
+    private bool _handShapes = true;
+
     public event Action<LogEntry>? Logged;
 
     public AppConfig Config => _store.Config;
@@ -96,7 +112,8 @@ public sealed class ControllerEngine
     public void Rebuild()
     {
         var cfg = _store.Config;
-        var models = cfg.Gestures.Select(g => GestureTrainer.Build(g, _store.Data(g.Id))).ToList();
+        bool handShapes = _handShapes;
+        var models = cfg.Gestures.Select(g => GestureTrainer.Build(g, _store.Data(g.Id), handShapes)).ToList();
         var targets = cfg.Targets.Select(t => TargetRuntime.Solve(t, cfg.Settings.PointingModel)).ToList();
         // The sensor thread works from its own copy of the rules, so editing them in the UI can never race it.
         var rules = ConfigStore.Clone(cfg.Rules);
