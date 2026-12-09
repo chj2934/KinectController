@@ -80,3 +80,8 @@ which is a quick way to check the layout after changing the UI.
   targets to be further apart.
 - The Kinect v1 support is tested against a stand-in for its SDK (built from the real SDK 1.8's API), not yet
   with a real sensor.
+
+## License
+
+MIT – see [LICENSE](LICENSE). The Kinect SDKs, Voicemeeter and the Philips Hue API are not part of this
+project and come under their own terms.
