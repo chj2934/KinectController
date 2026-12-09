@@ -1,0 +1,127 @@
+<UserControl x:Class="KinectController.Views.LiveView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KinectController.Controls">
+    <Grid Margin="24,20,24,22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,14">
+            <TextBlock x:Name="Headline" DockPanel.Dock="Right" VerticalAlignment="Bottom" Foreground="{StaticResource Muted}"/>
+            <TextBlock Text="Live" Style="{StaticResource H1}"/>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="18"/>
+                <ColumnDefinition Width="390"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- What the sensor sees -->
+            <Grid>
+                <c:SkeletonView x:Name="Skeleton"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="14">
+                    <Border Background="#CC161A21" CornerRadius="13" Padding="11,5" Margin="0,0,8,0">
+                        <TextBlock x:Name="BodyChip" FontSize="12"/>
+                    </Border>
+                    <Border x:Name="PointChipBox" Background="#CC161A21" CornerRadius="13" Padding="11,5" Visibility="Collapsed">
+                        <TextBlock x:Name="PointChip" FontSize="12" Foreground="{StaticResource Good}"/>
+                    </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="16,0,0,14">
+                    <Ellipse Width="9" Height="9" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+                    <TextBlock Text="open" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="5,0,12,0"/>
+                    <Ellipse Width="9" Height="9" Fill="{StaticResource Bad}" VerticalAlignment="Center"/>
+                    <TextBlock Text="fist" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="5,0,12,0"/>
+                    <Ellipse Width="9" Height="9" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock Text="two fingers" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="5,0,0,0"/>
+                </StackPanel>
+                <TextBlock x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                           Foreground="{StaticResource Muted}" FontSize="15" TextWrapping="Wrap" MaxWidth="380" Visibility="Collapsed"/>
+                <Border x:Name="Toast" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,44" Background="#F2161A21"
+                        BorderBrush="{StaticResource Good}" BorderThickness="1.5" CornerRadius="11" Padding="20,13" Visibility="Collapsed" MaxWidth="560">
+                    <TextBlock x:Name="ToastText" FontSize="16.5" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="240"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <c:RoomMapView x:Name="Map" ToolTip="Your room from above. The blue wedge is what the Kinect can see."/>
+
+                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,13,16,14">
+                    <StackPanel>
+                        <TextBlock Text="How closely you match each gesture" Style="{StaticResource H2}"/>
+                        <TextBlock x:Name="NoGestures" Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                   Text="No gestures taught yet. Go to Gestures to record your first one."/>
+                        <ItemsControl x:Name="Meters" Margin="0,6,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,5,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="130"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="44"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <c:MeterBar Grid.Column="1" Value="{Binding Value}" Hot="{Binding Hot}" Mark="0.5" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Percent}" Foreground="{StaticResource Muted}" TextAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Margin="0,13,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="44"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Snap microphone" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                            <c:MeterBar x:Name="SnapMeter" Grid.Column="1" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="SnapDot" Grid.Column="2" Width="10" Height="10" HorizontalAlignment="Right" Fill="{StaticResource Line}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,13,6,8">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,8,6">
+                            <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Quiet}" Click="OnClear"/>
+                            <TextBlock Text="Activity" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Grid>
+                            <TextBlock x:Name="LogEmpty" Style="{StaticResource MutedText}" Margin="0,2,10,0"
+                                       Text="Recognised gestures and what they did will appear here."/>
+                            <ListBox x:Name="Log" ItemContainerStyle="{StaticResource PlainItem}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4,10,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="58"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Time}" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,1,0,0"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Text}" Foreground="{Binding Color}" TextWrapping="Wrap"/>
+                                                <Button Content="{Binding WrongLabel}" Visibility="{Binding WrongVisibility}" Style="{StaticResource Quiet}"
+                                                        HorizontalAlignment="Left" Padding="0,3" FontSize="11.5" Click="OnWrong"
+                                                        ToolTip="Teaches the gesture that the movement you just made should not count."/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

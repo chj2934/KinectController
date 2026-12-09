@@ -1,0 +1,147 @@
+<UserControl x:Class="KinectController.Views.RulesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="Rules" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                       Text="A rule connects something you do to something that happens: throw at the TV to move the sound there, point at the lamp and snap to switch it."/>
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="18"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource Card}" Padding="10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Bottom" Content="+  New rule" Style="{StaticResource Primary}" Margin="2,10,2,2" Click="OnNew"/>
+                    <Grid>
+                        <TextBlock x:Name="ListEmpty" Style="{StaticResource MutedText}" Margin="8,8,8,0" Text="No rules yet."/>
+                        <ListBox x:Name="List" SelectionChanged="OnSelect">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Opacity="{Binding Opacity}">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Sub}" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="NoSelection" Grid.Column="2" Style="{StaticResource Card}">
+                <TextBlock x:Name="NoSelectionText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="440" Style="{StaticResource MutedText}" FontSize="14"/>
+            </Border>
+
+            <Border x:Name="Editor" Grid.Column="2" Style="{StaticResource Card}" Padding="22,8,10,14" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,14,0" MaxWidth="640" HorizontalAlignment="Left">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NameBox" TextChanged="OnNameChanged" MaxLength="50" Width="380" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                            <CheckBox x:Name="EnabledBox" Grid.Column="1" Content="Enabled" VerticalAlignment="Bottom" Margin="20,0,0,8" Click="OnEnabledChanged"/>
+                        </Grid>
+
+                        <TextBlock Text="When I…" Style="{StaticResource H2}" Margin="0,22,0,10"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="WhenGesture" Content="do a gesture" GroupName="RuleTrigger" Checked="OnTriggerChanged" Margin="0,0,8,0"/>
+                            <RadioButton x:Name="WhenPoint" Content="point at something" GroupName="RuleTrigger" Checked="OnTriggerChanged"/>
+                        </StackPanel>
+
+                        <Grid x:Name="GesturePanel" Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Gesture" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="GestureBox" SelectionChanged="OnGestureChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Aimed at" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="AimBox" SelectionChanged="OnAimChanged"
+                                          ToolTip="Pick a target to make the rule fire only when the gesture ends with your arm towards it, like throwing something at the TV."/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid x:Name="PointPanel" Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Target" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="TargetBox" SelectionChanged="OnTargetChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="…and then" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="ConfirmBox" SelectionChanged="OnConfirmChanged">
+                                    <ComboBoxItem Content="snap my fingers"/>
+                                    <ComboBoxItem Content="keep pointing for a moment"/>
+                                    <ComboBoxItem Content="close my open hand into a fist"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="TriggerHint" Style="{StaticResource MutedText}" FontSize="12" Margin="0,9,0,0"/>
+
+                        <DockPanel Margin="0,14,0,5">
+                            <TextBlock x:Name="CooldownText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            <TextBlock Text="Ignore repeats for" Foreground="{StaticResource Muted}" FontSize="12"/>
+                        </DockPanel>
+                        <Slider x:Name="CooldownSlider" Minimum="0.3" Maximum="5" ValueChanged="OnCooldownChanged" Width="300" HorizontalAlignment="Left"
+                                ToolTip="After the rule fires, it will not fire again for this long. Stops one gesture counting twice."/>
+
+                        <TextBlock Text="Then…" Style="{StaticResource H2}" Margin="0,24,0,8"/>
+                        <TextBlock x:Name="ActionsEmpty" Style="{StaticResource MutedText}" Text="Nothing yet. Add what should happen:"/>
+                        <ItemsControl x:Name="Actions" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource PanelAlt}" CornerRadius="8" Padding="12,8,6,8" Margin="0,0,0,6">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource Quiet}" Click="OnRemoveAction"/>
+                                            <Button DockPanel.Dock="Right" Content="Edit" Style="{StaticResource Quiet}" Click="OnEditAction"/>
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="+ Voicemeeter" Tag="Voicemeeter" Click="OnAddAction" Margin="0,0,8,8"/>
+                            <Button Content="+ Hue light" Tag="Hue" Click="OnAddAction" Margin="0,0,8,8"/>
+                            <Button Content="+ Key press" Tag="Keys" Click="OnAddAction" Margin="0,0,8,8"/>
+                            <Button Content="+ Open a program" Tag="Run" Click="OnAddAction" Margin="0,0,8,8"/>
+                            <Button Content="+ Web request" Tag="Http" Click="OnAddAction" Margin="0,0,8,8"/>
+                        </WrapPanel>
+
+                        <Border Height="1" Background="{StaticResource Line}" Margin="0,14,0,14"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Delete rule" Style="{StaticResource Danger}" Click="OnDelete"/>
+                            <Button x:Name="RunButton" DockPanel.Dock="Left" Content="Run it now" Click="OnRunNow"
+                                    ToolTip="Does what the rule would do, right now, without needing the gesture. Useful to check the actions work."/>
+                            <TextBlock x:Name="RunResult" Margin="12,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

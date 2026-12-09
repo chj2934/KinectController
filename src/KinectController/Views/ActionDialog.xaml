@@ -1,0 +1,97 @@
+<Window x:Class="KinectController.Views.ActionDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Action" Width="580" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <StackPanel Margin="24,18,24,20">
+        <TextBlock x:Name="Heading" Style="{StaticResource H1}" FontSize="18"/>
+
+        <StackPanel x:Name="VmPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                       Text="Easiest way: set Voicemeeter up exactly how this gesture should leave it (for example, PC sound going to the TV), then press Capture. Running the action puts it back like that."/>
+            <DockPanel Margin="0,12,0,0">
+                <Button DockPanel.Dock="Left" Content="Capture how Voicemeeter is set now" Click="OnVmCapture"/>
+                <TextBlock x:Name="VmStatus" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+            </DockPanel>
+            <TextBlock Text="Settings to apply" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="VmScript" AcceptsReturn="True" Height="170" FontFamily="Consolas" FontSize="12.5" VerticalContentAlignment="Top"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+            <TextBlock Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,7,0,0"
+                       Text="Or write your own: Name=value settings separated by semicolons, e.g. Strip[5].A1=0; Strip[5].A2=1. Use Name=toggle to flip a button such as Bus[0].Mute."/>
+        </StackPanel>
+
+        <StackPanel x:Name="HuePanel" Visibility="Collapsed">
+            <TextBlock x:Name="HueStatus" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
+            <TextBlock Text="Light, room or scene" Style="{StaticResource FieldLabel}"/>
+            <ComboBox x:Name="HueBox" SelectionChanged="OnHueSelected"/>
+            <TextBlock Text="What to do" Style="{StaticResource FieldLabel}"/>
+            <ComboBox x:Name="HueCommandBox" SelectionChanged="OnHueCommandChanged">
+                <ComboBoxItem Content="Switch it: on if it is off, off if it is on"/>
+                <ComboBoxItem Content="Turn it on"/>
+                <ComboBoxItem Content="Turn it off"/>
+            </ComboBox>
+            <StackPanel x:Name="HueBrightPanel">
+                <CheckBox x:Name="HueBrightBox" Content="Also set the brightness when it turns on" Margin="0,14,0,0" Click="OnHueBrightToggled"/>
+                <DockPanel x:Name="HueBrightRow" Margin="0,8,0,0">
+                    <TextBlock x:Name="HueBrightText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" Foreground="{StaticResource Muted}"/>
+                    <Slider x:Name="HueBright" Minimum="1" Maximum="100" Value="100" ValueChanged="OnHueBrightChanged"/>
+                </DockPanel>
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="KeysPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0" Text="Presses a key or shortcut on this PC, as if you had typed it."/>
+            <TextBlock Text="Key or shortcut" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="KeysBox"/>
+            <TextBlock Text="Common ones" Style="{StaticResource FieldLabel}"/>
+            <WrapPanel>
+                <Button Content="Play / pause" Tag="MediaPlayPause" Click="OnKeyPreset" Margin="0,0,8,8"/>
+                <Button Content="Next track" Tag="MediaNext" Click="OnKeyPreset" Margin="0,0,8,8"/>
+                <Button Content="Previous track" Tag="MediaPrev" Click="OnKeyPreset" Margin="0,0,8,8"/>
+                <Button Content="Volume up" Tag="VolumeUp" Click="OnKeyPreset" Margin="0,0,8,8"/>
+                <Button Content="Volume down" Tag="VolumeDown" Click="OnKeyPreset" Margin="0,0,8,8"/>
+                <Button Content="Mute" Tag="VolumeMute" Click="OnKeyPreset" Margin="0,0,8,8"/>
+            </WrapPanel>
+            <TextBlock Style="{StaticResource MutedText}" FontSize="11.5" Text="You can also type shortcuts such as Ctrl+Alt+M, Win+D or F13. Join keys with +."/>
+        </StackPanel>
+
+        <StackPanel x:Name="RunPanel" Visibility="Collapsed">
+            <TextBlock Text="Program, file or shortcut to open" Style="{StaticResource FieldLabel}"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="OnBrowse"/>
+                <TextBox x:Name="RunPath"/>
+            </DockPanel>
+            <TextBlock Text="Extra arguments (optional)" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="RunArgs"/>
+        </StackPanel>
+
+        <StackPanel x:Name="HttpPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                       Text="Calls a web address. Useful for webhooks and for smart devices that have their own local web interface."/>
+            <TextBlock Text="Request" Style="{StaticResource FieldLabel}"/>
+            <DockPanel>
+                <ComboBox x:Name="HttpMethod" DockPanel.Dock="Left" Width="96" Margin="0,0,8,0">
+                    <ComboBoxItem Content="POST"/>
+                    <ComboBoxItem Content="GET"/>
+                    <ComboBoxItem Content="PUT"/>
+                </ComboBox>
+                <TextBox x:Name="HttpUrl"/>
+            </DockPanel>
+            <TextBlock Text="Headers (optional, one per line as Name: value)" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="HttpHeaders" AcceptsReturn="True" Height="58" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12.5"/>
+            <TextBlock Text="Body (optional)" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="HttpBody" AcceptsReturn="True" Height="78" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12.5"/>
+        </StackPanel>
+
+        <TextBlock x:Name="Message" Margin="0,14,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+        <DockPanel Margin="0,20,0,0">
+            <Button x:Name="TryButton" DockPanel.Dock="Left" Content="Try it now" Click="OnTry"
+                    ToolTip="Runs this action once, so you can see it work before saving."/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" IsCancel="True" Margin="0,0,8,0"/>
+                <Button Content="Save" Style="{StaticResource Primary}" IsDefault="True" Click="OnSave" MinWidth="84"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>

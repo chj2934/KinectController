@@ -1,0 +1,159 @@
+<UserControl x:Class="KinectController.Views.GesturesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KinectController.Controls">
+    <Grid Margin="24,20,24,22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="Gestures" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                       Text="Teach a gesture by doing it a few times in front of the Kinect. The app learns what your demonstrations have in common."/>
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250"/>
+                <ColumnDefinition Width="18"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource Card}" Padding="10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Bottom" Content="+  New gesture" Style="{StaticResource Primary}" Margin="2,10,2,2" Click="OnNew"/>
+                    <Grid>
+                        <TextBlock x:Name="ListEmpty" Style="{StaticResource MutedText}" Margin="8,8,8,0" Text="No gestures yet."/>
+                        <ListBox x:Name="List" SelectionChanged="OnSelect">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Sub}" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="NoSelection" Grid.Column="2" Style="{StaticResource Card}">
+                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="420" Style="{StaticResource MutedText}" FontSize="14"
+                           Text="Click “New gesture”, give it a name, then record yourself doing it. Anything works: a wave, a throw, pulling off headphones, a pose you hold."/>
+            </Border>
+
+            <Grid x:Name="Editor" Grid.Column="2" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="350"/>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource Card}" Padding="18,6,8,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="Name" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="NameBox" TextChanged="OnNameChanged" MaxLength="40"/>
+
+                            <TextBlock Text="Kind" Style="{StaticResource FieldLabel}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="KindMotion" Content="A movement" GroupName="GestureKind" Checked="OnKindChanged" Margin="0,0,8,0"/>
+                                <RadioButton x:Name="KindPose" Content="A pose I hold" GroupName="GestureKind" Checked="OnKindChanged"/>
+                            </StackPanel>
+
+                            <TextBlock Text="What to watch" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="HandsBox" SelectionChanged="OnHandsChanged"
+                                      ToolTip="Left on automatic, the app works out from your demonstrations which limbs make the gesture and ignores the rest of your body.">
+                                <ComboBoxItem Content="Work it out from my demonstrations"/>
+                                <ComboBoxItem Content="Only my right arm"/>
+                                <ComboBoxItem Content="Only my left arm"/>
+                                <ComboBoxItem Content="Both arms together"/>
+                            </ComboBox>
+                            <TextBlock x:Name="FocusText" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <CheckBox x:Name="MirrorBox" Content="Also recognise it done on the other side" Margin="0,10,0,0" Click="OnMirrorChanged"/>
+
+                            <DockPanel Margin="0,14,0,5">
+                                <TextBlock x:Name="SensitivityText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                <TextBlock Text="How exact you have to be" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="SensitivitySlider" Minimum="0.5" Maximum="2" ValueChanged="OnSensitivityChanged"
+                                    ToolTip="Slide left if it triggers when it should not. Slide right if it misses you doing the gesture."/>
+                            <DockPanel>
+                                <TextBlock Text="strict" Foreground="{StaticResource Muted}" FontSize="11"/>
+                                <TextBlock Text="forgiving" Foreground="{StaticResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
+                            </DockPanel>
+
+                            <StackPanel x:Name="HoldPanel">
+                                <DockPanel Margin="0,12,0,5">
+                                    <TextBlock x:Name="HoldText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                    <TextBlock Text="Hold the pose for" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                </DockPanel>
+                                <Slider x:Name="HoldSlider" Minimum="0.3" Maximum="3" ValueChanged="OnHoldChanged"/>
+                            </StackPanel>
+
+                            <TextBlock Text="Match right now" Style="{StaticResource FieldLabel}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="44"/>
+                                </Grid.ColumnDefinitions>
+                                <c:MeterBar x:Name="MatchMeter" Mark="0.5" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="MatchText" Grid.Column="1" TextAlignment="Right" Foreground="{StaticResource Muted}"/>
+                            </Grid>
+                            <TextBlock x:Name="InfoText" Style="{StaticResource MutedText}" FontSize="12" Margin="0,10,0,0"/>
+
+                            <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,2"/>
+                            <DockPanel Margin="0,12,0,6">
+                                <Button x:Name="RecordButton" DockPanel.Dock="Right" Content="Record" Style="{StaticResource Primary}" Click="OnRecord"/>
+                                <TextBlock Text="Demonstrations" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="ExamplesEmpty" Style="{StaticResource MutedText}" FontSize="12"
+                                       Text="None yet. Press Record, walk into view during the countdown, and follow the beeps."/>
+                            <ListBox x:Name="Examples" SelectionChanged="OnExampleSelected" MaxHeight="250">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource Quiet}" Padding="6,0" FontSize="11.5" Click="OnRemoveExample"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Label}"/>
+                                                <TextBlock Text="{Binding Note}" Foreground="{Binding NoteBrush}" FontSize="11.5" Margin="0,1,0,0" Visibility="{Binding NoteVisibility}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <DockPanel x:Name="NegativesPanel" Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Content="Forget them" Style="{StaticResource Quiet}" FontSize="11.5" Click="OnForgetNegatives"/>
+                                <TextBlock x:Name="NegativesText" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center"/>
+                            </DockPanel>
+
+                            <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,12"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Delete gesture" Style="{StaticResource Danger}" Click="OnDelete"/>
+                                <CheckBox x:Name="EnabledBox" Content="Enabled" Click="OnEnabledChanged" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <Grid Grid.Column="2">
+                    <c:SkeletonView x:Name="Skeleton"/>
+                    <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="14" Background="#CC161A21" CornerRadius="13" Padding="11,5">
+                        <TextBlock x:Name="ViewCaption" FontSize="12" Text="Live"/>
+                    </Border>
+                    <Button x:Name="BackToLive" Content="Back to live view" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="14" Visibility="Collapsed" Click="OnBackToLive"/>
+                    <Border x:Name="Overlay" Background="#B30B0D12" CornerRadius="10" Visibility="Collapsed">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock x:Name="OverlayBig" FontSize="96" FontWeight="Bold" TextAlignment="Center"/>
+                            <TextBlock x:Name="OverlaySub" FontSize="19" TextAlignment="Center" Foreground="{StaticResource Text}" TextWrapping="Wrap" MaxWidth="460" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="OverlayCount" FontSize="14" TextAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,14,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
