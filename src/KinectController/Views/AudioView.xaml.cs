@@ -32,9 +32,6 @@ public sealed class VolumeChoiceGroup
 /// <summary>The hand slider: switch it on, choose what it changes, and see what it is doing.</summary>
 public partial class AudioView : UserControl, IPage
 {
-    // The names Windows gives Voicemeeter's virtual inputs, in order.
-    private static readonly string[] VirtualInputs = { "Voicemeeter Input", "Voicemeeter AUX Input", "Voicemeeter VAIO3 Input" };
-
     private readonly ObservableCollection<VolumeChoiceGroup> _groups = new();
     private readonly DispatcherTimer _saveSoon = new() { Interval = TimeSpan.FromMilliseconds(400) };
     // True until the first Shown(): sliders raise ValueChanged while the XAML is still being loaded.
@@ -163,7 +160,7 @@ public partial class AudioView : UserControl, IPage
             {
                 string what = !string.IsNullOrWhiteSpace(strip.Label) ? strip.Label
                     : strip.Physical ? strip.Device
-                    : virtualIndex < VirtualInputs.Length ? VirtualInputs[virtualIndex] : "";
+                    : virtualIndex < VoicemeeterClient.VirtualInputDevices.Length ? VoicemeeterClient.VirtualInputDevices[virtualIndex] : "";
                 if (!strip.Physical) virtualIndex++;
                 bool known = !string.IsNullOrWhiteSpace(what);
                 (strip.Physical ? inputs : virtualInputs).Items.Add(Choice($"Strip[{strip.Index}]",

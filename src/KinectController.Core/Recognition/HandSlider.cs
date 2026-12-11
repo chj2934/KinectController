@@ -35,8 +35,9 @@ public sealed class SliderState
 /// let go.
 ///
 /// Positions are measured from the top of the chest in the body's own axes, so leaning or stepping does not move
-/// the slider; only the arm does. A quick sweep (dropping the hand) never counts as a slider movement, and the
-/// last instant before letting go is taken back, so closing or dropping the hand does not nudge the volume.
+/// the slider; only the arm does. It follows the hand at any speed. Letting go is taken back: closing the hand
+/// undoes the instant of closing, and dropping it undoes everything since the hand was last steady, so neither
+/// nudges the volume.
 /// </summary>
 public sealed class HandSlider
 {
@@ -56,12 +57,19 @@ public sealed class HandSlider
     private const double OpenShare = 0.5;
     // The first 2.5 cm of movement decides between volume and scrubbing (6 cm if the direction is not clear).
     private const float LockDistance = 0.025f, SureLockDistance = 0.06f, LockRatio = 1.5f;
-    // Faster than this is not working a slider (dropping the hand, say): the slider stays where it was.
-    private const float FastSpeed = 0.9f, MovingSpeed = 0.04f;
+    private const float MovingSpeed = 0.04f;
     private const float ReleaseForward = 0.10f, ReleaseUp = -0.55f;
+    // Letting go by closing the hand: the sensor often misreads a hand in quick motion as closed, so only a hand
+    // that has slowed down counts, and the moment of closing is taken back.
     private const int ClosedFrames = 3;
+    private const float ClosingSpeed = 0.6f;
+    private const double CloseRevertSeconds = 0.1;
+    // Letting go by dropping the hand: everything since the hand was last steady was the drop, not the slider.
+    private const float SteadySpeed = 0.25f;
+    private const double DropLookBackSeconds = 1.2;
     private const double LostSeconds = 0.4, NoAxisSeconds = 3.0, StillSeconds = 6.0;
-    private const double DropRevertSeconds = 0.25, CloseRevertSeconds = 0.1;
+
+    private enum TakeBack { Nothing, Closing, Drop }
 
     private sealed class HandTrack
     {
@@ -90,11 +98,11 @@ public sealed class HandSlider
     }
 
     private readonly HandTrack[] _hands = { new(Hand.Right), new(Hand.Left) };
-    private readonly Queue<(double T, double Offset)> _history = new();
+    private readonly Queue<(double T, double Offset, float Speed)> _history = new();
 
     private Hand _hand;
     private Vector3 _right = Vector3.UnitX, _chest;
-    private Vector2 _anchor, _prev; // the hand in the slider's plane (body right, up), relative to the chest
+    private Vector2 _anchor; // where the hand took hold, in the slider's plane (body right, up), relative to the chest
     private float _forwardAtHold, _progress;
     private bool _waitingForOpen;
     private double _heldAt, _lastMoved, _lostSince = double.NaN;
@@ -260,7 +268,7 @@ public sealed class HandSlider
         Phase = SliderPhase.Active;
         _hand = h.Hand;
         _right = right;
-        _anchor = _prev = Plane(rel);
+        _anchor = Plane(rel);
         _forwardAtHold = Vector3.Dot(rel, forward);
         Axis = SliderAxis.None;
         Offset = 0;
@@ -284,18 +292,16 @@ public sealed class HandSlider
         if (f.State(joint) != JointTracking.Tracked)
         {
             if (double.IsNaN(_lostSince)) _lostSince = now;
-            return now - _lostSince > LostSeconds ? LetGo(now, DropRevertSeconds) : SliderChange.None;
+            return now - _lostSince > LostSeconds ? LetGo(now, TakeBack.Drop) : SliderChange.None;
         }
         _lostSince = double.NaN;
 
         var rel = f[joint] - _chest;
         float speed = _hands[(int)_hand].Meter.Push(rel, now);
-        var p = Plane(rel);
-        if (speed > FastSpeed) _anchor += p - _prev;
-        _prev = p;
         if (speed > MovingSpeed) _lastMoved = now;
 
-        var d = p - _anchor;
+        // The slider follows the hand at any speed: a quick flick up is a quick turn up.
+        var d = Plane(rel) - _anchor;
         if (Axis == SliderAxis.None) Axis = Decide(d, s);
         double offset = Axis switch
         {
@@ -303,8 +309,8 @@ public sealed class HandSlider
             SliderAxis.Scrub => d.X * s.ScrubSecondsPer10Cm * 10.0,
             _ => 0,
         };
-        _history.Enqueue((now, offset));
-        while (_history.Count > 0 && _history.Peek().T < now - 0.6) _history.Dequeue();
+        _history.Enqueue((now, offset, speed));
+        while (_history.Count > 0 && _history.Peek().T < now - DropLookBackSeconds - 0.2) _history.Dequeue();
 
         var change = SliderChange.None;
         if (offset != Offset)
@@ -314,12 +320,13 @@ public sealed class HandSlider
         }
 
         var pose = f.HandState(_hand);
-        _closedRun = pose is HandPose.Closed or HandPose.Lasso ? _closedRun + 1 : 0;
+        if (pose is not (HandPose.Closed or HandPose.Lasso)) _closedRun = 0;
+        else if (speed < ClosingSpeed) _closedRun++; // in quick motion a "closed" reading is not trusted either way
         var forward = Vector3.Cross(Vector3.UnitY, _right);
-        if (handShapes && _closedRun >= ClosedFrames) return change | LetGo(now, CloseRevertSeconds);
-        if (Vector3.Dot(rel, forward) < ReleaseForward || rel.Y < ReleaseUp) return change | LetGo(now, DropRevertSeconds);
-        if (Axis == SliderAxis.None && now - _heldAt > NoAxisSeconds) return change | LetGo(now, 0);
-        if (now - _lastMoved > StillSeconds) return change | LetGo(now, 0);
+        if (handShapes && _closedRun >= ClosedFrames) return change | LetGo(now, TakeBack.Closing);
+        if (Vector3.Dot(rel, forward) < ReleaseForward || rel.Y < ReleaseUp) return change | LetGo(now, TakeBack.Drop);
+        if (Axis == SliderAxis.None && now - _heldAt > NoAxisSeconds) return change | LetGo(now, TakeBack.Nothing);
+        if (now - _lastMoved > StillSeconds) return change | LetGo(now, TakeBack.Nothing);
         return change;
     }
 
@@ -334,17 +341,36 @@ public sealed class HandSlider
         return ay >= ax ? SliderAxis.Volume : SliderAxis.Scrub;
     }
 
-    private SliderChange LetGo(double now, double revertSeconds)
+    private SliderChange LetGo(double now, TakeBack takeBack)
     {
         var change = SliderChange.Released;
-        if (revertSeconds > 0 && Axis != SliderAxis.None && _history.Count > 0)
+        if (takeBack != TakeBack.Nothing && Axis != SliderAxis.None && _history.Count > 0)
         {
-            // The last instant before letting go (closing or dropping the hand) was not meant for the slider.
-            double cutoff = now - revertSeconds, target = _history.Peek().Offset;
-            foreach (var (t, o) in _history)
+            var h = _history.ToArray(); // oldest first
+            double target = Offset;
+            if (takeBack == TakeBack.Closing)
             {
-                if (t > cutoff) break;
-                target = o;
+                // Closing the hand moves it a little; the moment of closing was not meant for the slider.
+                foreach (var (t, o, _) in h)
+                {
+                    if (t > now - CloseRevertSeconds) break;
+                    target = o;
+                }
+            }
+            else
+            {
+                // Back to the last moment the hand was steady before it dropped: a couple of frames into that
+                // steady spell, since the speed is measured over the frames just before.
+                int first = Array.FindIndex(h, e => e.T >= now - DropLookBackSeconds);
+                int i = h.Length - 1;
+                while (i >= first && h[i].Speed > SteadySpeed) i--;
+                if (i < first) target = h[first].Offset; // never steady in that time: back as far as it looks
+                else
+                {
+                    int j = i;
+                    while (j > first && i - j < 2 && h[j - 1].Speed <= SteadySpeed) j--;
+                    target = h[j].Offset;
+                }
             }
             if (target != Offset)
             {

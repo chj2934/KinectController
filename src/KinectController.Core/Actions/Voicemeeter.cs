@@ -30,6 +30,9 @@ public sealed class VoicemeeterException : Exception
 /// <summary>Talks to a running Voicemeeter through its official Remote API (in-process, no network).</summary>
 public sealed class VoicemeeterClient : IDisposable
 {
+    /// <summary>The names Windows gives Voicemeeter's virtual inputs, in order.</summary>
+    public static readonly string[] VirtualInputDevices = { "Voicemeeter Input", "Voicemeeter AUX Input", "Voicemeeter VAIO3 Input" };
+
     private readonly IVoicemeeterApi _api;
     private readonly object _lock = new();
     private bool _loggedIn;
@@ -75,7 +78,7 @@ public sealed class VoicemeeterClient : IDisposable
         lock (_lock)
         {
             var (edition, ps, vs, pb, vb) = Layout(Connect());
-            _api.IsParametersDirty();
+            Refresh();
             var strips = new List<VmChannel>();
             for (int i = 0; i < ps + vs; i++)
             {
@@ -103,7 +106,7 @@ public sealed class VoicemeeterClient : IDisposable
         lock (_lock)
         {
             var (_, ps, vs, pb, vb) = Layout(Connect());
-            _api.IsParametersDirty();
+            Refresh();
             var names = BusNames(pb, vb);
             var sb = new StringBuilder();
             for (int i = 0; i < ps + vs; i++)
@@ -134,7 +137,7 @@ public sealed class VoicemeeterClient : IDisposable
                 string v = value;
                 if (v.Equals("toggle", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!refreshed) { _api.IsParametersDirty(); refreshed = true; }
+                    if (!refreshed) { Refresh(); refreshed = true; }
                     if (_api.GetFloat(name, out float cur) != 0) throw new VoicemeeterException($"Voicemeeter has no parameter “{name}”.");
                     v = cur > 0.5f ? "0" : "1";
                 }
@@ -153,7 +156,7 @@ public sealed class VoicemeeterClient : IDisposable
         lock (_lock)
         {
             Connect();
-            _api.IsParametersDirty(); // refreshes the values the API hands out
+            Refresh();
             if (_api.GetFloat(name, out float value) != 0) throw new VoicemeeterException($"Voicemeeter has no parameter “{name}”.");
             return value;
         }
@@ -185,6 +188,16 @@ public sealed class VoicemeeterClient : IDisposable
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Brings the values the API hands out up to date. Voicemeeter answers "something changed" first and only has
+    /// the new values once it answers "nothing new", so it is asked until then. Asking just once left the first
+    /// value read after a change stale: a fader that had been turned down still read its old level.
+    /// </summary>
+    private void Refresh()
+    {
+        for (int i = 0; i < 20 && _api.IsParametersDirty() > 0; i++) Thread.Sleep(5);
     }
 
     private string Str(string name) => _api.GetString(name, out var s) == 0 ? s : "";

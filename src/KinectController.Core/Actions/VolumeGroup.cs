@@ -85,11 +85,9 @@ public sealed class VolumeGroup : IVolumeControl, IDisposable
         if (faders.Count > 0)
         {
             // Numbered alike ("Virtual input 1", "Virtual input 2") reads better as "virtual inputs 1, 2".
-            var numbered = faders.Select(f => Regex.Match(f, @"^(.*\S) (\d+)$")).ToList();
-            bool alike = faders.Count > 1 && numbered.All(m => m.Success) && numbered.Select(m => m.Groups[1].Value).Distinct().Count() == 1;
-            parts.Add("Voicemeeter " + (alike
-                ? numbered[0].Groups[1].Value.ToLowerInvariant() + "s " + string.Join(", ", numbered.Select(m => m.Groups[2].Value))
-                : string.Join(", ", faders)));
+            string named = Wording.List(faders);
+            bool merged = faders.Count > 1 && named != string.Join(", ", faders);
+            parts.Add("Voicemeeter " + (merged ? char.ToLowerInvariant(named[0]) + named[1..] : named));
         }
         return string.Join(" and ", parts);
     }

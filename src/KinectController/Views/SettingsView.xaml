@@ -80,7 +80,11 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Content="Refresh" HorizontalAlignment="Left" Margin="0,12,0,0" Click="OnVmRefresh"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Refresh" Click="OnVmRefresh" Margin="0,0,8,0"/>
+                                <Button x:Name="VmRestartButton" Content="Restart audio engine" Click="OnVmRestart"
+                                        ToolTip="The same as Restart Audio Engine in Voicemeeter's menu: brings back sound that crackles or stopped. A rule can do this too."/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

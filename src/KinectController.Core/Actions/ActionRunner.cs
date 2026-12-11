@@ -23,7 +23,8 @@ public sealed class ActionRunner : IActionRunner, IDisposable
         switch (a.Kind)
         {
             case ActionKind.Voicemeeter:
-                return Voicemeeter.RunScript(a.Script ?? "");
+                string done = Voicemeeter.RunScript(a.Script ?? "");
+                return string.IsNullOrWhiteSpace(a.Summary) ? done : "Voicemeeter: " + a.Summary;
 
             case ActionKind.Hue:
                 return await Hue.ExecuteAsync(a, ct).ConfigureAwait(false);

@@ -154,7 +154,9 @@ public partial class MainWindow : Window
 
         foreach (var kind in Enum.GetValues<ActionKind>())
         {
-            var dialog = new ActionDialog(new ActionDef { Kind = kind }) { Owner = this };
+            // An action from the demo's rules when there is one, so the dialog shows something filled in.
+            var sample = Hub.Config.Rules.SelectMany(r => r.Actions).FirstOrDefault(a => a.Kind == kind) ?? new ActionDef { Kind = kind };
+            var dialog = new ActionDialog(sample) { Owner = this };
             dialog.Show();
             await Task.Delay(700);
             Save((FrameworkElement)dialog.Content, Path.Combine(folder, $"dialog-{kind}.png"), dialog.Background);

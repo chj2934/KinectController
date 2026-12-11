@@ -98,6 +98,29 @@ public class HandSliderTests
     }
 
     [TestMethod]
+    public void QuickMovesTurnTheVolumeJustAsFar()
+    {
+        using var w = NewWorld(out var output);
+        w.Start();
+        var st = Enter(w);
+
+        TakeHold(w, st);
+        w.Feed(st.MoveTo(Up(0.16f), L, 0.15)); // a flick: 16 cm in a sixth of a second, well over 1 m/s at its fastest
+        w.Feed(st.Hold(0.3));
+        Assert.AreEqual(SliderAxis.Volume, output.Axis);
+        Assert.AreEqual(0.40, output.Offset, 0.05, "a quick move up turns it up as far as a slow one");
+
+        w.Feed(st.MoveTo(Up(-0.04f), L, 0.15)); // and a quick 20 cm down
+        w.Feed(st.Hold(0.3));
+        Assert.AreEqual(-0.10, output.Offset, 0.05);
+
+        w.Feed(st.MoveTo(R, L, 0.3)); // drop the hand to let go
+        w.Feed(st.Hold(0.4));
+        Assert.AreEqual(1, output.Ends);
+        Assert.AreEqual(-0.10, output.Offset, 0.04, "the drop is taken back, the quick moves before it are not");
+    }
+
+    [TestMethod]
     public void SidewaysMovesThroughTheSongAndToYourRightIsLater()
     {
         // Turned well away from the sensor: "right" is the person's right, not the room's.
@@ -504,6 +527,38 @@ public class MediaControlTests
     }
 
     [TestMethod]
+    public void TurningDownThenBackUpMovesAllThreeVirtualInputs()
+    {
+        // What happened for real: down worked, but on the next hold up the first fader jumped to full and the
+        // others stayed put, because the first read after a change still gave the old level.
+        var api = new LaggingVoicemeeter();
+        foreach (int strip in new[] { 5, 6, 7 }) api.Set($"Strip[{strip}].Gain", 0f);
+        using var vm = new VoicemeeterClient(api);
+        var s = new SliderSettings
+        {
+            Enabled = true, Scrub = false,
+            Volumes = new() { new() { Id = "Strip[5]" }, new() { Id = "Strip[6]" }, new() { Id = "Strip[7]" } },
+        };
+        var reports = new List<(LogKind Kind, string Text)>();
+        using var mc = new MediaControl(() => s, x => VolumeGroup.For(x, vm), null);
+        mc.Report += (k, t) => { lock (reports) reports.Add((k, t)); };
+        bool All(float db) => new[] { 5, 6, 7 }.All(i => api.Live($"Strip[{i}].Gain") == db);
+
+        mc.Begin();
+        mc.Move(SliderAxis.Volume, -0.2);
+        Until(() => All(-12), "down 12 dB together");
+        mc.End();
+        Until(() => { lock (reports) return reports.Count == 1; }, "first hold done");
+
+        mc.Begin();
+        mc.Move(SliderAxis.Volume, 0.1);
+        Until(() => All(-6), "back up 6 dB together, from where they really are: "
+                             + string.Join(", ", new[] { 5, 6, 7 }.Select(i => api.Live($"Strip[{i}].Gain"))));
+        mc.End();
+        Until(() => { lock (reports) return reports.Count == 2; }, "second hold done");
+    }
+
+    [TestMethod]
     public void GroupsHaveShortNames()
     {
         static VolumeChannel C(string id, string? name = null) => new() { Id = id, Name = name };
@@ -546,6 +601,59 @@ public class MediaControlTests
         finally
         {
             Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>
+    /// Behaves like Voicemeeter's remote API: settings take effect at once, but the values it hands out are a copy
+    /// that is only brought up to date when asked whether anything changed, and only once it answers "nothing new".
+    /// </summary>
+    internal sealed class LaggingVoicemeeter : IVoicemeeterApi
+    {
+        private readonly Dictionary<string, float> _live = new(), _copy = new();
+        private int _pending; // 0 nothing new; 1 changed, not yet reported; 2 reported, copy on the next ask
+
+        public void Set(string name, float value)
+        {
+            lock (_live) { _live[name] = value; _copy[name] = value; }
+        }
+
+        public float Live(string name)
+        {
+            lock (_live) return _live[name];
+        }
+
+        public int Login() => 0;
+        public int Logout() => 0;
+        public int GetVoicemeeterType(out int type) { type = 3; return 0; }
+
+        public int IsParametersDirty()
+        {
+            lock (_live)
+            {
+                if (_pending == 1) { _pending = 2; return 1; }
+                if (_pending == 2) foreach (var (k, v) in _live) _copy[k] = v;
+                _pending = 0;
+                return 0;
+            }
+        }
+
+        public int GetFloat(string name, out float value)
+        {
+            lock (_live) return _copy.TryGetValue(name, out value) ? 0 : -3;
+        }
+
+        public int GetString(string name, out string value) { value = ""; return 0; }
+
+        public int SetParameters(string script)
+        {
+            lock (_live)
+            {
+                foreach (var (name, value) in VoicemeeterClient.Parse(script))
+                    _live[name] = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                _pending = 1;
+            }
+            return 0;
         }
     }
 

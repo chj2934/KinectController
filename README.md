@@ -27,6 +27,9 @@ is installed at build time; Kinect v1 support needs nothing at build time and fi
    place and posture you will really use (sitting, standing).
 3. **Rules** - connect them: *when I do [gesture] aimed at [target]* or *when I point at [target] and
    snap*, *then* change Voicemeeter, switch a Hue light, press a key, open a program or call a web address.
+   A Voicemeeter action is set with buttons laid out like Voicemeeter's own strips: for each input, switch
+   its outputs (A1, A2... B3) and its mute on, off or flip them, mute outputs, and restart the audio engine.
+   "Fill in how Voicemeeter is set now" copies the current routing, so the action puts it back that way.
 4. **Settings** - pair the Hue Bridge (press its button, click Pair) and set snap loudness from your own
    snaps.
 

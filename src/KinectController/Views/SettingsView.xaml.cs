@@ -247,6 +247,31 @@ public partial class SettingsView : UserControl, IPage
 
     private async void OnVmRefresh(object sender, RoutedEventArgs e) => await RefreshVoicemeeterAsync();
 
+    private async void OnVmRestart(object sender, RoutedEventArgs e)
+    {
+        if (Hub.Demo)
+        {
+            VmStatus.Text = "Demo mode never controls real devices.";
+            return;
+        }
+        VmRestartButton.IsEnabled = false;
+        try
+        {
+            await Task.Run(() => Hub.Runner.Voicemeeter.RunScript(VoicemeeterRouting.RestartCommand + "=1"));
+            VmStatus.Text = "Voicemeeter is restarting its audio engine; sound comes back in a moment.";
+            VmDot.Fill = (Brush)FindResource("Good");
+        }
+        catch (VoicemeeterException ex)
+        {
+            VmStatus.Text = ex.Message;
+            VmDot.Fill = (Brush)FindResource("Warn");
+        }
+        finally
+        {
+            VmRestartButton.IsEnabled = true;
+        }
+    }
+
     // ---- Hue ----
 
     private async Task RefreshHueAsync()

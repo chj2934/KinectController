@@ -30,6 +30,11 @@ public partial class ActionDialog : Window
 
     private readonly ActionDef _original;
 
+    // Voicemeeter: the buttons, and what each input is called.
+    private VoicemeeterRouting? _vm;
+    private string[] _stripNames = Array.Empty<string>();
+    private readonly List<Action> _repaint = new();
+
     /// <summary>The edited action; valid once the dialog returned true.</summary>
     public ActionDef Result { get; private set; }
 
@@ -45,7 +50,8 @@ public partial class ActionDialog : Window
             case ActionKind.Voicemeeter:
                 Heading.Text = "Change Voicemeeter";
                 VmPanel.Visibility = Visibility.Visible;
-                VmScript.Text = action.Script ?? "";
+                Width = 700;
+                Loaded += async (_, _) => await LoadVoicemeeterAsync();
                 break;
             case ActionKind.Hue:
                 Heading.Text = "Control a Hue light";
@@ -100,8 +106,14 @@ public partial class ActionDialog : Window
             switch (a.Kind)
             {
                 case ActionKind.Voicemeeter:
-                    if (VoicemeeterClient.Parse(VmScript.Text).Count == 0) throw new FormatException("Add at least one setting, or press Capture.");
-                    a.Script = VmScript.Text.Trim();
+                    if (_vm == null) throw new FormatException("Still asking Voicemeeter for its inputs and outputs. Try again in a moment.");
+                    var other = VoicemeeterClient.Parse(VmOther.Text);
+                    _vm.Other.Clear();
+                    _vm.Other.AddRange(other);
+                    _vm.Restart = VmRestart.IsChecked == true;
+                    if (_vm.IsEmpty) throw new FormatException("Click at least one button, or switch on the restart.");
+                    a.Script = _vm.ToScript();
+                    a.Summary = _vm.Describe(_stripNames);
                     break;
 
                 case ActionKind.Hue:
@@ -173,13 +185,205 @@ public partial class ActionDialog : Window
 
     // ---- Voicemeeter ----
 
+    /// <summary>Lays the buttons out like the Voicemeeter that is running (Potato's layout if it is not) and fills them in from the action.</summary>
+    private async Task LoadVoicemeeterAsync()
+    {
+        VoicemeeterInfo? info = null;
+        string? problem = null;
+        try
+        {
+            info = await Task.Run(() => Hub.Runner.Voicemeeter.GetInfo());
+        }
+        catch (VoicemeeterException ex)
+        {
+            problem = ex.Message;
+        }
+
+        string[] buses;
+        bool[] hardware;
+        string[] stripTips, busTips;
+        if (info != null)
+        {
+            buses = info.Buses.Select(b => b.Name).ToArray();
+            hardware = info.Strips.Select(s => s.Physical).ToArray();
+            _stripNames = info.Strips.Select(s => s.Name).ToArray();
+            int virtualIndex = 0;
+            stripTips = info.Strips.Select(s =>
+            {
+                string what = !string.IsNullOrWhiteSpace(s.Label) ? s.Label
+                    : s.Physical ? s.Device
+                    : virtualIndex < VoicemeeterClient.VirtualInputDevices.Length ? VoicemeeterClient.VirtualInputDevices[virtualIndex] : "";
+                if (!s.Physical) virtualIndex++;
+                return what;
+            }).ToArray();
+            busTips = info.Buses.Select(b => !string.IsNullOrWhiteSpace(b.Label) ? b.Label : b.Device).ToArray();
+            VmStatus.Text = "";
+        }
+        else
+        {
+            buses = VoicemeeterRouting.PotatoBuses;
+            hardware = Enumerable.Range(0, VoicemeeterRouting.PotatoStrips).Select(i => i < VoicemeeterRouting.PotatoHardwareStrips).ToArray();
+            _stripNames = Enumerable.Range(0, VoicemeeterRouting.PotatoStrips)
+                .Select(i => hardware[i] ? $"Input {i + 1}" : $"Virtual input {i - VoicemeeterRouting.PotatoHardwareStrips + 1}").ToArray();
+            stripTips = new string[_stripNames.Length];
+            busTips = new string[buses.Length];
+            VmStatus.Text = problem + " The buttons follow Voicemeeter Potato's layout.";
+            VmStatus.Foreground = (Brush)FindResource("Warn");
+        }
+
+        _vm = VoicemeeterRouting.FromScript(_original.Script, _stripNames.Length, buses);
+        BuildGrid(hardware, stripTips, busTips);
+        VmRestart.IsChecked = _vm.Restart;
+        VmOther.Text = string.Join("; ", _vm.Other.Select(o => $"{o.Name}={o.Value}"));
+        if (_vm.Other.Count > 0) ShowOther(true);
+
+        var devices = buses.Select((b, i) => string.IsNullOrWhiteSpace(busTips[i]) ? null : $"{b} {busTips[i]}").Where(d => d != null).ToList();
+        VmDevices.Text = devices.Count > 0 ? "Outputs: " + string.Join("  ·  ", devices) : "";
+        RefreshVmSummary();
+    }
+
+    private void BuildGrid(bool[] hardware, string[] stripTips, string[] busTips)
+    {
+        var vm = _vm!;
+        int buses = vm.Buses.Count, muteColumn = buses + 2;
+        VmGrid.Children.Clear();
+        VmGrid.RowDefinitions.Clear();
+        VmGrid.ColumnDefinitions.Clear();
+        _repaint.Clear();
+
+        VmGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (int b = 0; b < buses; b++) VmGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        VmGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+        VmGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        int row = -1;
+        void Row(double height = 0)
+        {
+            VmGrid.RowDefinitions.Add(new RowDefinition { Height = height > 0 ? new GridLength(height) : GridLength.Auto });
+            row++;
+        }
+        void Put(UIElement e, int column)
+        {
+            Grid.SetRow(e, row);
+            Grid.SetColumn(e, column);
+            VmGrid.Children.Add(e);
+        }
+
+        Row();
+        for (int b = 0; b < buses; b++) Put(Label(vm.Buses[b], busTips[b], center: true), 1 + b);
+        Put(Label("Mute", "Mutes the input", center: true), muteColumn);
+
+        for (int i = 0; i < vm.Strips; i++)
+        {
+            if (i > 0 && hardware[i - 1] && !hardware[i]) Row(8); // a little space between hardware and virtual inputs
+            Row();
+            int strip = i;
+            string name = _stripNames[i];
+            Put(Label(name, stripTips[i]), 0);
+            for (int b = 0; b < buses; b++)
+            {
+                int bus = b;
+                Put(Cell(() => vm.Route[strip, bus], v => vm.Route[strip, bus] = v, $"{name} plays through {vm.Buses[b]}"), 1 + b);
+            }
+            Put(Cell(() => vm.StripMute[strip], v => vm.StripMute[strip] = v, $"{name} muted"), muteColumn);
+        }
+
+        Row(10);
+        Row();
+        Put(Label("Mute output", "Mutes the output itself, whatever plays into it"), 0);
+        for (int b = 0; b < buses; b++)
+        {
+            int bus = b;
+            Put(Cell(() => vm.BusMute[bus], v => vm.BusMute[bus] = v, $"Output {vm.Buses[b]} muted"), 1 + b);
+        }
+    }
+
+    private TextBlock Label(string text, string? tip, bool center = false) => new()
+    {
+        Text = text,
+        ToolTip = string.IsNullOrWhiteSpace(tip) ? null : tip,
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = center ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+        Margin = center ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 14, 0),
+        Foreground = (Brush)FindResource(center ? "Muted" : "Text"),
+        FontSize = center ? 12 : 13,
+    };
+
+    /// <summary>One button: each click moves on through on, off, flip and leave alone; right-click clears it.</summary>
+    private Button Cell(Func<VmSwitch> get, Action<VmSwitch> set, string what)
+    {
+        var cell = new Button { Style = (Style)FindResource("VmCell") };
+        void Paint()
+        {
+            var s = get();
+            var (word, back, edge, fore) = s switch
+            {
+                VmSwitch.On => ("on", "Good", "Good", null),
+                VmSwitch.Off => ("off", null, "Bad", "Bad"),
+                VmSwitch.Flip => ("flip", "AccentSoft", "Accent", "Text"),
+                _ => ("", "Input", "Line", "Muted"),
+            };
+            cell.Content = word;
+            cell.Background = back == null ? OffBack : (Brush)FindResource(back);
+            cell.BorderBrush = (Brush)FindResource(edge);
+            cell.Foreground = fore == null ? OnText : (Brush)FindResource(fore);
+            cell.ToolTip = $"{what}: {(s == VmSwitch.Leave ? "left as it is" : VoicemeeterRouting.Word(s))}";
+        }
+        cell.Click += (_, _) =>
+        {
+            set(get() switch { VmSwitch.Leave => VmSwitch.On, VmSwitch.On => VmSwitch.Off, VmSwitch.Off => VmSwitch.Flip, _ => VmSwitch.Leave });
+            Paint();
+            RefreshVmSummary();
+        };
+        cell.MouseRightButtonUp += (_, e) =>
+        {
+            set(VmSwitch.Leave);
+            Paint();
+            RefreshVmSummary();
+            e.Handled = true;
+        };
+        _repaint.Add(Paint);
+        Paint();
+        return cell;
+    }
+
+    private static readonly Brush OffBack = Frozen(new SolidColorBrush(Color.FromRgb(0x3A, 0x1E, 0x25)));
+    private static readonly Brush OnText = Frozen(new SolidColorBrush(Color.FromRgb(0x0B, 0x0D, 0x12)));
+
+    private static Brush Frozen(Brush b)
+    {
+        b.Freeze();
+        return b;
+    }
+
+    private void RefreshVmSummary()
+    {
+        if (_vm == null) return;
+        try
+        {
+            _vm.Other.Clear();
+            _vm.Other.AddRange(VoicemeeterClient.Parse(VmOther.Text));
+        }
+        catch (VoicemeeterException)
+        {
+            // still being typed; checked properly on Save
+        }
+        _vm.Restart = VmRestart.IsChecked == true;
+        string text = _vm.Describe(_stripNames);
+        VmSummary.Text = text.Length == 0 ? "Nothing chosen yet." : "This action: " + text + ".";
+        VmSummary.Foreground = (Brush)FindResource(text.Length == 0 ? "Muted" : "Text");
+    }
+
     private async void OnVmCapture(object sender, RoutedEventArgs e)
     {
+        if (_vm == null) return;
         try
         {
             string script = await Task.Run(() => Hub.Runner.Voicemeeter.Snapshot());
-            VmScript.Text = script;
-            VmStatus.Text = "Captured. This action will restore exactly this routing.";
+            _vm.CopyButtonsFrom(VoicemeeterRouting.FromScript(script, _vm.Strips, _vm.Buses));
+            foreach (var paint in _repaint) paint();
+            RefreshVmSummary();
+            VmStatus.Text = "Filled in. Saved like this, the action puts Voicemeeter back exactly this way.";
             VmStatus.Foreground = (Brush)FindResource("Good");
         }
         catch (VoicemeeterException ex)
@@ -187,6 +391,24 @@ public partial class ActionDialog : Window
             VmStatus.Text = ex.Message;
             VmStatus.Foreground = (Brush)FindResource("Bad");
         }
+    }
+
+    private void OnVmClear(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        _vm.ClearButtons();
+        foreach (var paint in _repaint) paint();
+        RefreshVmSummary();
+    }
+
+    private void OnVmRestartChanged(object sender, RoutedEventArgs e) => RefreshVmSummary();
+    private void OnVmOtherChanged(object sender, TextChangedEventArgs e) => RefreshVmSummary();
+    private void OnVmOtherToggle(object sender, RoutedEventArgs e) => ShowOther(VmOtherPanel.Visibility != Visibility.Visible);
+
+    private void ShowOther(bool show)
+    {
+        VmOtherPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        VmOtherToggle.Content = show ? "Hide other settings" : "Other settings by name…";
     }
 
     // ---- Hue ----

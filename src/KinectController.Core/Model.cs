@@ -145,6 +145,8 @@ public sealed class ActionDef
 
     // Voicemeeter
     public string? Script { get; set; }
+    /// <summary>The script in words, e.g. "Virtual inputs 1, 2, 3: A3 on", written when it was set up with the buttons.</summary>
+    public string? Summary { get; set; }
 
     // Hue
     public HueCommand HueCommand { get; set; } = HueCommand.Toggle;
@@ -170,7 +172,9 @@ public sealed class ActionDef
 
     public string Describe() => Kind switch
     {
-        ActionKind.Voicemeeter => "Voicemeeter: " + Shorten((Script ?? "").Replace("\r", "").Replace("\n", " "), 60),
+        ActionKind.Voicemeeter => "Voicemeeter: " + (string.IsNullOrWhiteSpace(Summary)
+            ? Shorten((Script ?? "").Replace("\r", "").Replace("\n", " "), 60)
+            : Shorten(Summary, 100)),
         ActionKind.Hue => HueCommand == HueCommand.Scene
             ? $"Hue: scene “{HueName}”"
             : $"Hue: {HueCommand.ToString().ToLowerInvariant()} “{HueName}”" + (Brightness is int b && HueCommand != HueCommand.Off ? $" at {b}%" : ""),
