@@ -10,6 +10,7 @@ public enum TriggerKind { Gesture, Point }
 public enum ConfirmKind { Snap, Dwell, Grip }
 public enum ActionKind { Voicemeeter, Hue, Keys, Run, Http }
 public enum HueCommand { Toggle, On, Off, Scene }
+public enum SliderHand { Either, Right, Left }
 
 public static class Ids
 {
@@ -215,6 +216,52 @@ public sealed class HueSettings
     public string? AppKey { get; set; }
 }
 
+/// <summary>Something the hand slider turns up and down: Windows' volume, or a Voicemeeter strip or bus fader.</summary>
+public sealed class VolumeChannel
+{
+    public const string Windows = "Windows";
+
+    /// <summary>"Windows", or a Voicemeeter fader such as "Strip[5]" or "Bus[0]".</summary>
+    public string Id { get; set; } = Windows;
+    /// <summary>What to call it on screen, e.g. "Virtual input 1 (Voicemeeter Input)".</summary>
+    public string? Name { get; set; }
+}
+
+/// <summary>
+/// The hand slider: hold a hand out flat to take hold, then move it up and down for volume or sideways to move
+/// through what is playing.
+/// </summary>
+public sealed class SliderSettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>Up and down changes the volume.</summary>
+    public bool Volume { get; set; } = true;
+    /// <summary>Left and right moves through the song or video.</summary>
+    public bool Scrub { get; set; } = true;
+    public SliderHand Hand { get; set; } = SliderHand.Either;
+    /// <summary>How long the hand has to be held still to take hold.</summary>
+    public double HoldSeconds { get; set; } = 0.5;
+    /// <summary>How far the hand moves (cm) to go from silent to full volume.</summary>
+    public double VolumeTravelCm { get; set; } = 40;
+    /// <summary>How far 10 cm of sideways movement moves through a track, in seconds.</summary>
+    public double ScrubSecondsPer10Cm { get; set; } = 15;
+    /// <summary>What the slider turns up and down. Several move together, each from its own level.</summary>
+    public List<VolumeChannel> Volumes { get; set; } = new() { new VolumeChannel() };
+    /// <summary>Show the level in a small window on top of everything while the slider is held.</summary>
+    public bool ShowOverlay { get; set; } = true;
+
+    // Settings saved when only one thing could be chosen; read once into Volumes, never written again.
+    [JsonInclude, JsonPropertyName("VolumeTarget")] internal string? OldTarget { get; set; }
+    [JsonInclude, JsonPropertyName("VoicemeeterChannel")] internal string? OldChannel { get; set; }
+    [JsonInclude, JsonPropertyName("VoicemeeterChannelName")] internal string? OldChannelName { get; set; }
+
+    internal void Upgrade()
+    {
+        if (OldTarget == "Voicemeeter" && OldChannel != null) Volumes = new() { new VolumeChannel { Id = OldChannel, Name = OldChannelName } };
+        OldTarget = OldChannel = OldChannelName = null;
+    }
+}
+
 public sealed class Settings
 {
     public bool StartArmed { get; set; } = true;
@@ -238,6 +285,7 @@ public sealed class Settings
 
     public SnapSettings Snap { get; set; } = new();
     public HueSettings Hue { get; set; } = new();
+    public SliderSettings Slider { get; set; } = new();
 }
 
 public sealed class AppConfig

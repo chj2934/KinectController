@@ -42,6 +42,7 @@
                     <ListBoxItem Content="Gestures"/>
                     <ListBoxItem Content="Targets"/>
                     <ListBoxItem Content="Rules"/>
+                    <ListBoxItem Content="Audio"/>
                     <ListBoxItem Content="Settings"/>
                 </ListBox>
             </DockPanel>

@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         Icon = App.WindowIcon;
         if (Hub.Demo) Tagline.Text = "Demo mode: a simulated person, and nothing real is controlled";
 
-        _pages = new IPage[] { new LiveView(), new GesturesView(), new TargetsView(), new RulesView(), new SettingsView() };
+        _pages = new IPage[] { new LiveView(), new GesturesView(), new TargetsView(), new RulesView(), new AudioView(), new SettingsView() };
         Nav.SelectedIndex = 0;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
@@ -122,7 +122,7 @@ public partial class MainWindow : Window
     {
         Directory.CreateDirectory(folder);
         await Task.Delay(6500); // long enough for the demo figure to act something out
-        string[] names = { "live", "gestures", "targets", "rules", "settings" };
+        string[] names = { "live", "gestures", "targets", "rules", "audio", "settings" };
         for (int i = 0; i < _pages.Length; i++)
         {
             Nav.SelectedIndex = i;
@@ -160,6 +160,29 @@ public partial class MainWindow : Window
             Save((FrameworkElement)dialog.Content, Path.Combine(folder, $"dialog-{kind}.png"), dialog.Background);
             dialog.Close();
         }
+
+        // The on-screen level, for the volume and for moving through a song.
+        var overlay = new SliderOverlay();
+        var song = new Core.Actions.MediaNow("Spotify", "My Old Ways", true, true, TimeSpan.FromSeconds(84), TimeSpan.FromSeconds(298));
+        var samples = new (string Name, Core.Actions.SliderFeedback Feedback)[]
+        {
+            ("volume", new() { Holding = true, Axis = Core.Recognition.SliderAxis.Volume, VolumeName = "Voicemeeter Virtual input 1 (Voicemeeter Input)", Volume = 0.45f, VolumeText = "45%", PublishedAt = Clock.Now }),
+            ("scrub", new() { Holding = true, Axis = Core.Recognition.SliderAxis.Scrub, Media = song, Position = TimeSpan.FromSeconds(126), Moved = TimeSpan.FromSeconds(42), PublishedAt = Clock.Now }),
+            ("problem", new() { Holding = true, Axis = Core.Recognition.SliderAxis.Scrub, Media = song with { CanSeek = false }, Problem = "Spotify does not let other apps move through what it is playing.", PublishedAt = Clock.Now }),
+        };
+        foreach (var (name, feedback) in samples)
+        {
+            overlay.Preview(feedback with { Media = feedback.Media is { } m ? m with { Playing = false } : null });
+            await Task.Delay(300);
+            Save((FrameworkElement)overlay.Content, Path.Combine(folder, $"overlay-{name}.png"));
+        }
+        overlay.Close();
+
+        // The demo figure working the hand slider on the Live screen.
+        Nav.SelectedIndex = 0;
+        for (int i = 0; i < 800 && Hub.Engine.Live.Slider is not { Axis: Core.Recognition.SliderAxis.Volume, Offset: > 0.05 }; i++) await Task.Delay(50);
+        await Task.Delay(120);
+        Save((FrameworkElement)Content, Path.Combine(folder, "10-live-slider.png"));
     }
 
     private void Save(FrameworkElement root, string path, Brush? background = null)

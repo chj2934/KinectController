@@ -5,6 +5,7 @@ using KinectController.Core.Actions;
 using KinectController.Core.Sensors;
 using KinectController.Core.Simulation;
 using KinectController.Services;
+using KinectController.Views;
 
 namespace KinectController;
 
@@ -12,10 +13,15 @@ namespace KinectController;
 public static class Hub
 {
     private static System.Threading.Timer? _keepWarm;
+    private static SliderOverlay? _overlay;
 
     public static ConfigStore Store { get; private set; } = null!;
     public static ControllerEngine Engine { get; private set; } = null!;
     public static ActionRunner Runner { get; private set; } = null!;
+    /// <summary>Applies the hand slider: the volume, and moving through what is playing.</summary>
+    public static MediaControl Media { get; private set; } = null!;
+    /// <summary>What is playing, through Windows' media controls.</summary>
+    public static IMediaPlayer Player { get; private set; } = null!;
     public static SoundFeedback Sounds { get; private set; } = null!;
     public static ISensor Sensor { get; private set; } = null!;
     public static bool Demo { get; private set; }
@@ -31,17 +37,23 @@ public static class Hub
         Store = new ConfigStore(folder);
         Store.Load();
         if (demo && Store.Config.Gestures.Count == 0) DemoData.Seed(Store);
+        if (demo) Store.Config.Settings.Slider.Enabled = true; // the demo figure shows the hand slider too
 
         Sounds = new SoundFeedback();
         Runner = new ActionRunner();
         ApplyHue();
-        Engine = new ControllerEngine(Store, Runner, Sounds);
+        Player = new WindowsMediaPlayer();
+        Media = new MediaControl(() => Config.Settings.Slider, VolumeFor, Player);
+        Engine = new ControllerEngine(Store, Runner, Sounds, Media);
         if (demo) Engine.Armed = false; // the demo only shows what would happen; it never touches real devices
         Sensor = demo ? new DemoSensor(Engine) : CreateSensor();
 
+        var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        Media.Report += (kind, text) => Engine.Log(kind, text);
+        Media.Began += () => ui.BeginInvoke(() => (_overlay ??= new SliderOverlay()).Wake());
+
         // A Kinect v1 cannot see whether a hand is open or closed: re-learn gestures without that when one is in use.
         // Done on this (the UI) thread, which is the one that edits gestures, so the two never overlap.
-        var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
         Sensor.StatusChanged += () => ui.BeginInvoke(() =>
         {
             if (Sensor.Available) Engine.HandShapesVisible = Sensor.HandShapes;
@@ -58,6 +70,9 @@ public static class Hub
         var v1 = new Kinect1Sensor(Engine, Kinect1Api.Load, standAside: () => v2.Available, seated: () => Config.Settings.Kinect1Seated);
         return new SensorChooser(v2, v1);
     }
+
+    /// <summary>What the hand slider turns: Windows' volume and/or the Voicemeeter faders ticked on the Audio screen.</summary>
+    public static IVolumeControl? VolumeFor(SliderSettings s) => VolumeGroup.For(s, Runner.Voicemeeter);
 
     /// <summary>True when the Kinect v1 software is installed, so its options are worth showing.</summary>
     public static bool Kinect1Installed => !Demo && (_kinect1Installed ??= Kinect1Api.FindAssembly() != null);
@@ -100,6 +115,7 @@ public static class Hub
     {
         _keepWarm?.Dispose();
         Sensor?.Dispose();
+        Media?.Dispose();
         Runner?.Dispose();
         Sounds?.Dispose();
     }

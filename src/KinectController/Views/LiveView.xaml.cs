@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using KinectController.Core;
+using KinectController.Core.Actions;
+using KinectController.Core.Recognition;
 using KinectController.Services;
 
 namespace KinectController.Views;
@@ -94,6 +96,7 @@ public partial class LiveView : UserControl, IPage
         var locked = lockedId == null ? null : Hub.Engine.Targets.FirstOrDefault(t => t.Def.Id == lockedId);
         PointChipBox.Visibility = locked != null ? Visibility.Visible : Visibility.Collapsed;
         if (locked != null) PointChip.Text = "Pointing at " + locked.Def.Name;
+        ShowSlider(stale ? null : state.Slider);
 
         SyncMeters(state);
 
@@ -106,6 +109,21 @@ public partial class LiveView : UserControl, IPage
         SnapDot.Fill = (Brush)FindResource(justSnapped ? "Good" : "Line");
 
         Headline.Text = Hub.Engine.Recorder != null || Hub.Engine.Capture != null ? "Recording in progress – rules are on hold" : "";
+    }
+
+    private void ShowSlider(SliderState? slider)
+    {
+        SliderChipBox.Visibility = slider != null ? Visibility.Visible : Visibility.Collapsed;
+        if (slider == null) return;
+        var fb = Hub.Media.Feedback;
+        string text = slider.Phase == SliderPhase.Arming
+            ? slider.WaitingForOpen ? "Open your hand to take the slider" : "Taking the slider…"
+            : !Hub.Engine.Armed ? "Slider (paused: nothing changes)"
+            : slider.Axis == SliderAxis.Volume ? "Volume " + (fb.VolumeText ?? "")
+            : slider.Axis == SliderAxis.Scrub ? fb.Media != null ? $"{fb.Media.App} {MediaControl.Time(fb.Position)}" : "Moving through the song"
+            : "Slider: up and down, or sideways";
+        SliderChip.Text = text;
+        SliderChip.Foreground = (Brush)FindResource(slider.Phase == SliderPhase.Active ? "Good" : slider.WaitingForOpen ? "Warn" : "Accent");
     }
 
     private void SyncMeters(LiveState state)

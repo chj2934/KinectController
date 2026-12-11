@@ -39,22 +39,50 @@ demonstrations agreeing with each other: do the movement the same way each time 
 end until the beep. Saved recordings can be re-analysed offline, which is the best starting point for
 any accuracy work: they show what the sensor really reports, which is messier than the simulator.
 
+## Volume and scrubbing with your hand
+
+Switch on the hand slider on the **Audio** screen. Hold one hand out in front of your chest, open and flat
+with the elbow bent, and keep it still until it ticks (half a second). Then:
+
+- move it **up or down** to change the volume, like a fader (40 cm of movement goes from silent to full);
+- or move it **left and right** to move through the song or video (to your right is later; 10 cm is 15 s).
+
+The first way you move decides which one, until you let go: close your hand, drop it, or pull it back. A
+small level display appears at the bottom of the screen while you hold it, even when the window is closed to
+the tray. Every distance and the hold time can be changed on the Audio screen.
+
+- The volume can be Windows' own and/or any Voicemeeter strip or bus faders: tick as many as you like, for
+  example all three of Voicemeeter's virtual inputs. They move together, each from its own level, so the
+  balance between them stays as it was. When Windows plays into Voicemeeter, the virtual input faders change
+  the volume whichever output the sound is routed to.
+- Moving through a song works with whatever shows in Windows' media controls (the panel that appears with
+  the volume keys): Spotify, YouTube in a browser, the Media Player app. Players that do not allow it (live
+  radio, say) are named in the Activity list.
+- While the slider is held, gestures and pointing rules wait. A hand pointing at a target, a straight arm
+  (the end of a throw or a push) and the second after a gesture never take hold of it.
+- With a Kinect v1, which cannot see an open hand, raise your hand to chest height and hold it still for a
+  second to take hold, and drop it to let go.
+
 ## How it works
 
 - `src/KinectController.Core` - everything that does not need a sensor or a window:
   - `Recognition/` - pose features (joint positions relative to the chest or hips, in the body's own
     axes and in real metres, so it does not matter where you stand or which way you face), the trainer,
     a streaming dynamic-time-warping matcher that finds a taught gesture anywhere in the live stream at
-    half to double speed, the pointing tracker, and the finger-snap detector.
+    half to double speed, the pointing tracker, the finger-snap detector, and the hand slider
+    (`HandSlider.cs`).
   - The trainer (`GestureTrainer.cs`) decides from the demonstrations what a gesture is made of: which
     limbs carry it (the rest of the body is never compared), whether it was shown on both sides, which
     takes are the odd ones out, how much each joint can be trusted, and how strict the match should be.
   - `Engine.cs` - feeds frames and audio through recognition, matches results to rules, runs actions.
-  - `Actions/` - Voicemeeter (Remote API), Philips Hue (local bridge API v2), key presses, programs, HTTP.
+  - `Actions/` - Voicemeeter (Remote API), Philips Hue (local bridge API v2), key presses, programs, HTTP,
+    and `MediaControl.cs`, which turns the hand slider into volume changes (Windows Core Audio and/or
+    Voicemeeter faders, moved together by `VolumeGroup.cs`) and jumps through the track.
   - `Sensors/Kinect1.cs` - the Kinect v1, through the SDK 1.8 loaded at run time, converted to the same
     25-joint layout as the Kinect v2.
   - `Simulation/` - a synthetic skeleton used by the tests and demo mode.
-- `src/KinectController` - the WPF app: Kinect v2 input, the screens, tray icon, sounds.
+- `src/KinectController` - the WPF app: Kinect v2 input, the screens, tray icon, sounds, the on-screen level,
+  and Windows' media controls (`Services/WindowsMediaPlayer.cs`).
 - `tests/KinectController.Tests` - `dotnet test` drives the whole engine with synthetic people and audio.
 
 Your gestures, targets and rules are saved in `%AppData%\KinectController`.

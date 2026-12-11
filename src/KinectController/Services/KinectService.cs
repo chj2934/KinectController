@@ -275,22 +275,28 @@ public sealed class DemoSensor : ISensor
             if (motion == null && now >= motionStart)
             {
                 Vector3 r = body.RightHand, l = body.LeftHand;
-                switch (step++ % 6)
+                switch (step++ % 8)
                 {
                     case 0: // take the headphones off and throw them at the TV
                         motion = Motions.HeadphoneThrow(body.OffsetToward(Hand.Right, DemoData.Tv)).Vary(rng, 0.1f, 0.02f);
                         break;
-                    case 2:
+                    case 2: // hand out flat to take the slider, volume up, then down, and close the hand to let go
+                        var flat = new Vector3(-0.08f, -0.12f, 0.33f);
+                        Vector3 up = flat + new Vector3(0, 0.12f, 0), down = flat - new Vector3(0, 0.04f, 0);
+                        motion = new Motion().Add(0, r, l).Add(0.6, flat, l).Add(1.7, flat, l).Add(2.5, up, l).Add(3.0, up, l)
+                            .Add(3.9, down, l).Add(4.4, down, l).Add(4.7, down, l, HandPose.Closed);
+                        break;
+                    case 4:
                         motion = Motions.Wave().Vary(rng);
                         break;
-                    case 4: // point at the lamp and snap
+                    case 6: // point at the lamp and snap
                         var aim = body.OffsetOnSightLine(Hand.Left, DemoData.Lamp);
                         motion = new Motion().Add(0, r, l).Add(0.6, r, aim).Add(2.8, r, aim);
                         snapAt = now + 1.6;
                         break;
                     default: // arms down, and turn to face wherever the next gesture is aimed
                         motion = new Motion().Add(0, r, l).Add(0.7, SyntheticBody.RestRight, SyntheticBody.RestLeft);
-                        body.Yaw = step % 6 == 0 ? FaceTv() : 0f;
+                        body.Yaw = step % 8 == 0 ? FaceTv() : 0f;
                         break;
                 }
                 motionStart = now;

@@ -10,6 +10,19 @@ public interface IActionRunner
     Task<string> ExecuteAsync(ActionDef action, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Where the hand slider's movements go (the volume, and the position in what is playing). Called on the sensor
+/// thread in the order things happen; each call must return at once.
+/// </summary>
+public interface ISliderOutput
+{
+    /// <summary>A hand took hold of the slider.</summary>
+    void Begin();
+    /// <summary>The slider moved. Volume: change since <see cref="Begin"/> as a fraction of the full range. Scrub: seconds.</summary>
+    void Move(SliderAxis axis, double offset);
+    void End();
+}
+
 public enum LogKind { Info, Trigger, Action, Error }
 
 public sealed class LogEntry
@@ -30,6 +43,8 @@ public sealed class LiveState
     public IReadOnlyList<BodyFrame> Others = Array.Empty<BodyFrame>();
     public Vector3 Facing;
     public PointingState? Pointing;
+    /// <summary>The hand slider, while a hand is taking hold of it or holding it.</summary>
+    public SliderState? Slider;
     public GestureMeter[] Meters = Array.Empty<GestureMeter>();
     public float SnapLevelDb = -90, SnapFloorDb = -90;
     public double LastSnapTime = double.NegativeInfinity;
@@ -45,16 +60,20 @@ public sealed class ControllerEngine
 {
     private const int HistorySize = 512; // ~17 s of frames; must be a power of two
     private const double SnapBeforeLockSeconds = 0.3;
+    /// <summary>A gesture's last pose can look like a hand held out for the slider; give the arm time to come down.</summary>
+    private const double SliderAfterGestureSeconds = 1.0;
 
     private readonly object _gate = new();
     private readonly ConfigStore _store;
     private readonly IActionRunner _actions;
     private readonly IFeedback _feedback;
+    private readonly ISliderOutput? _sliderOut;
 
     private readonly FeatureExtractor _fx = new();
     private readonly GestureRecognizer _recognizer = new();
     private readonly PointingTracker _pointing = new();
     private readonly SnapDetector _snap = new();
+    private readonly HandSlider _slider = new();
     private readonly float[] _feat = new float[FeatureExtractor.Dim];
     private readonly BodyFrame?[] _history = new BodyFrame?[HistorySize];
     private readonly List<SnapEvent> _snapEvents = new();
@@ -66,8 +85,8 @@ public sealed class ControllerEngine
 
     private int _frame;
     private ulong _bodyId;
-    private double _lastBodyTime = double.NegativeInfinity, _lastSnapTime = double.NegativeInfinity, _now;
-    private bool _snapUsed = true, _dwellFired, _sawOpen;
+    private double _lastBodyTime = double.NegativeInfinity, _lastSnapTime = double.NegativeInfinity, _lastGestureTime = double.NegativeInfinity, _now;
+    private bool _snapUsed = true, _dwellFired, _sawOpen, _sliderBegun;
     private double _procAvg, _procMax, _fps, _lastFrameTime, _statsReset;
     private volatile LiveState _live = new();
 
@@ -101,9 +120,9 @@ public sealed class ControllerEngine
     public IReadOnlyList<GestureModel> Models => _models;
     public LiveState Live => _live;
 
-    public ControllerEngine(ConfigStore store, IActionRunner actions, IFeedback feedback)
+    public ControllerEngine(ConfigStore store, IActionRunner actions, IFeedback feedback, ISliderOutput? slider = null)
     {
-        _store = store; _actions = actions; _feedback = feedback;
+        _store = store; _actions = actions; _feedback = feedback; _sliderOut = slider;
         Armed = store.Config.Settings.StartArmed;
         Rebuild();
     }
@@ -172,15 +191,16 @@ public sealed class ControllerEngine
             bool training = Recorder != null || Capture != null;
 
             PointingState? ps = null;
+            var sc = SliderChange.None;
             if (body == null)
             {
-                if (now - _lastBodyTime > 0.5 && _bodyId != 0) ResetTracking(0);
+                if (now - _lastBodyTime > 0.5 && _bodyId != 0) sc = ResetTracking(0);
                 Recorder?.Push(null, now);
                 Capture?.Push(null, now);
             }
             else
             {
-                if (body.TrackingId != _bodyId) ResetTracking(body.TrackingId);
+                if (body.TrackingId != _bodyId) sc = ResetTracking(body.TrackingId);
                 _lastBodyTime = now;
                 int idx = ++_frame;
                 _history[idx & (HistorySize - 1)] = body;
@@ -190,13 +210,30 @@ public sealed class ControllerEngine
                 Capture?.Push(body, now);
 
                 var hit = _recognizer.Push(_feat, idx, now);
-                ps = _pointing.Update(body, _targets, _store.Config.Settings);
+                var settings = _store.Config.Settings;
+                ps = _pointing.Update(body, _targets, settings);
+                var ss = settings.Slider;
+                if (hit != null) _lastGestureTime = now;
+                sc |= !training && ss.Enabled && (ss.Volume || ss.Scrub)
+                    ? _slider.Update(body, _fx.Right, ps, ss, _handShapes, mayTakeHold: now - _lastGestureTime > SliderAfterGestureSeconds)
+                    : _slider.Cancel();
                 if (!training)
                 {
-                    if (hit != null) HandleGesture(hit, ref deferred);
-                    HandlePointing(ps, body, ref deferred);
+                    // While a hand works the slider its movements are not gestures, and it is not pointing at anything.
+                    bool sliding = _slider.Active || (sc & SliderChange.Released) != 0;
+                    if (hit != null && !sliding) HandleGesture(hit, ref deferred);
+                    if (sliding)
+                    {
+                        _dwellFired = true;
+                        _sawOpen = false;
+                    }
+                    else
+                    {
+                        HandlePointing(ps, body, ref deferred);
+                    }
                 }
             }
+            HandleSlider(sc, ref deferred);
 
             _recognizer.CopyMeters(_meters);
 
@@ -209,7 +246,7 @@ public sealed class ControllerEngine
 
             _live = new LiveState
             {
-                Time = now, Body = body, Others = others ?? Array.Empty<BodyFrame>(), Facing = _fx.Forward, Pointing = ps,
+                Time = now, Body = body, Others = others ?? Array.Empty<BodyFrame>(), Facing = _fx.Forward, Pointing = ps, Slider = _slider.Snapshot(),
                 Meters = _meters.ToArray(), SnapLevelDb = _snap.LevelDb, SnapFloorDb = _snap.FloorDb,
                 LastSnapTime = _lastSnapTime, ProcessMicros = _procAvg, ProcessMicrosMax = _procMax, FramesPerSecond = _fps,
             };
@@ -231,7 +268,7 @@ public sealed class ControllerEngine
             {
                 _lastSnapTime = endTime;
                 if (SnapCalibration != null) { SnapCalibration.Add(ev); continue; }
-                if (Recorder != null || Capture != null) continue;
+                if (Recorder != null || Capture != null || _slider.Active) continue;
 
                 var s = _store.Config.Settings;
                 string? target = _pointing.LockedId
@@ -252,12 +289,47 @@ public sealed class ControllerEngine
 
     private string? TargetName(string id) => _targets.FirstOrDefault(t => t.Def.Id == id)?.Def.Name;
 
-    private void ResetTracking(ulong id)
+    private SliderChange ResetTracking(ulong id)
     {
         _bodyId = id;
         _fx.Reset();
         _recognizer.Reset();
         _pointing.Reset();
+        return _slider.Cancel();
+    }
+
+    private void HandleSlider(SliderChange change, ref List<Action>? deferred)
+    {
+        var output = _sliderOut;
+        if (_sliderBegun && !Armed)
+        {
+            _sliderBegun = false; // paused part-way through: leave things where they are
+            if (output != null) (deferred ??= new()).Add(output.End);
+        }
+        if (change == SliderChange.None) return;
+
+        if ((change & SliderChange.Engaged) != 0)
+        {
+            if (_store.Config.Settings.FeedbackSounds) _feedback.Play(Cue.Lock);
+            if (!Armed) Defer(ref deferred, LogKind.Info, "Took hold of the hand slider (paused, nothing changed)");
+            else if (output != null)
+            {
+                _sliderBegun = true;
+                (deferred ??= new()).Add(output.Begin);
+            }
+        }
+        if ((change & SliderChange.Moved) != 0 && _sliderBegun && output != null)
+        {
+            var axis = _slider.Axis;
+            double offset = _slider.Offset;
+            (deferred ??= new()).Add(() => output.Move(axis, offset));
+        }
+        if ((change & SliderChange.Released) != 0)
+        {
+            _recognizer.Reset(); // what the hand did on the slider must not complete a gesture afterwards
+            if (_sliderBegun && output != null) (deferred ??= new()).Add(output.End);
+            _sliderBegun = false;
+        }
     }
 
     private void HandlePointing(PointingState ps, BodyFrame body, ref List<Action>? deferred)

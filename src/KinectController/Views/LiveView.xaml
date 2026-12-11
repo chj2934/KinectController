@@ -27,8 +27,11 @@
                     <Border Background="#CC161A21" CornerRadius="13" Padding="11,5" Margin="0,0,8,0">
                         <TextBlock x:Name="BodyChip" FontSize="12"/>
                     </Border>
-                    <Border x:Name="PointChipBox" Background="#CC161A21" CornerRadius="13" Padding="11,5" Visibility="Collapsed">
+                    <Border x:Name="PointChipBox" Background="#CC161A21" CornerRadius="13" Padding="11,5" Margin="0,0,8,0" Visibility="Collapsed">
                         <TextBlock x:Name="PointChip" FontSize="12" Foreground="{StaticResource Good}"/>
+                    </Border>
+                    <Border x:Name="SliderChipBox" Background="#CC161A21" CornerRadius="13" Padding="11,5" Visibility="Collapsed">
+                        <TextBlock x:Name="SliderChip" FontSize="12"/>
                     </Border>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="16,0,0,14">

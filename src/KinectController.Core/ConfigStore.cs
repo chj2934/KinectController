@@ -47,6 +47,7 @@ public sealed class ConfigStore
                 try
                 {
                     Config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(ConfigPath), Json) ?? new AppConfig();
+                    Config.Settings.Slider.Upgrade();
                 }
                 catch (JsonException)
                 {

@@ -90,6 +90,8 @@ internal sealed class World : IDisposable
     public readonly FakeRunner Runner = new();
     public readonly List<LogEntry> Log = new();
     public ControllerEngine Engine = null!;
+    /// <summary>Where the hand slider's movements go, if the test wants them.</summary>
+    public ISliderOutput? Slider;
 
     public World()
     {
@@ -99,7 +101,7 @@ internal sealed class World : IDisposable
 
     public void Start()
     {
-        Engine = new ControllerEngine(Store, Runner, new NullFeedback());
+        Engine = new ControllerEngine(Store, Runner, new NullFeedback(), Slider);
         Engine.Logged += e => { lock (Log) Log.Add(e); };
     }
 

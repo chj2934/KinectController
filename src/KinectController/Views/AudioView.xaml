@@ -1,0 +1,133 @@
+<UserControl x:Class="KinectController.Views.AudioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,10,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Audio" Style="{StaticResource H1}" Margin="0,0,0,14"/>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="0,0,14,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <!-- The slider -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel>
+                                <CheckBox x:Name="EnabledBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnChanged"
+                                          ToolTip="Switch the hand slider on or off."/>
+                                <TextBlock Text="Hand slider" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                       Text="Hold one hand out in front of your chest, open and flat, and keep it still until it ticks. Then move it up or down to change the volume, or left and right to move through the song. Close your hand or drop it to let go."/>
+                            <Border Background="{StaticResource PanelAlt}" CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
+                                <DockPanel>
+                                    <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="{StaticResource Line}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
+                                </DockPanel>
+                            </Border>
+                            <CheckBox x:Name="VolumeBox" Content="Up and down changes the volume" Margin="0,14,0,0" Click="OnChanged"/>
+                            <CheckBox x:Name="ScrubBox" Content="Left and right moves through the song or video" Margin="0,10,0,0" Click="OnChanged"/>
+                            <TextBlock Text="Which hand" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="HandBox" SelectionChanged="OnHandChanged">
+                                <ComboBoxItem Content="Either hand"/>
+                                <ComboBoxItem Content="Only my right hand"/>
+                                <ComboBoxItem Content="Only my left hand"/>
+                            </ComboBox>
+                            <DockPanel Margin="0,14,0,5">
+                                <TextBlock x:Name="HoldText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                <TextBlock Text="Hold still this long to take hold" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="HoldSlider" Minimum="0.3" Maximum="1.5" ValueChanged="OnSliderChanged"/>
+                            <CheckBox x:Name="OverlayBox" Content="Show the level on screen while I move it" Margin="0,14,0,0" Click="OnChanged"
+                                      ToolTip="A small display at the bottom of the screen, like the one Windows shows for the volume keys. It shows even when this window is closed."/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Tips -->
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Good to know" Style="{StaticResource H2}"/>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                       Text="Keep your elbow bent and your hand in front of your chest. A hand pointing at one of your targets counts as pointing, not as the slider."/>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                       Text="The first way you move decides what it does: go straight up or down for volume, straight sideways for the song. Let go and take hold again to switch."/>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                       Text="While you hold the slider, gestures and pointing wait, so moving it never sets anything else off. When gestures are paused, the slider shows on the Live screen but changes nothing."/>
+                            <TextBlock x:Name="Kinect1Tip" Style="{StaticResource MutedText}" Margin="0,8,0,0" Visibility="Collapsed"
+                                       Text="A Kinect v1 cannot see an open hand: raise your hand to chest height and hold it still for a second to take hold, and drop it to let go."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <!-- Volume -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="VolumeNow" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Volume" Style="{StaticResource H2}"/>
+                            </DockPanel>
+                            <TextBlock Text="What it turns up and down (tick as many as you like)" Style="{StaticResource FieldLabel}"/>
+                            <ItemsControl x:Name="TargetGroups" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="{Binding Header}" Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,4,0,2"/>
+                                            <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Columns="{Binding Columns}"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding On}" Click="OnTargetToggled" Margin="0,3,12,3" ToolTip="{Binding Label}">
+                                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                        </CheckBox>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="TargetHint" Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,4,0,0"/>
+                            <DockPanel Margin="0,14,0,5">
+                                <TextBlock x:Name="TravelText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                <TextBlock Text="Hand movement from silent to full" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="TravelSlider" Minimum="15" Maximum="80" ValueChanged="OnSliderChanged"/>
+                            <DockPanel>
+                                <TextBlock Text="small moves" Foreground="{StaticResource Muted}" FontSize="11"/>
+                                <TextBlock Text="fine control" Foreground="{StaticResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Scrubbing -->
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Moving through a song" Style="{StaticResource H2}"/>
+                            <TextBlock x:Name="NowPlaying" Style="{StaticResource MutedText}" Margin="0,8,0,0" Text="Looking for what is playing…"/>
+                            <DockPanel Margin="0,14,0,5">
+                                <TextBlock x:Name="ScrubText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                <TextBlock Text="Moving your hand 10 cm moves the song by" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="ScrubSlider" Minimum="3" Maximum="60" ValueChanged="OnSliderChanged"/>
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,12,0,0"
+                                       Text="Moving your hand to your right goes later in the song. This works with whatever shows in Windows' media controls (the panel that appears with the volume keys): Spotify, YouTube and other sites in a browser, the Media Player app."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -57,6 +57,11 @@ public sealed class SkeletonView : FrameworkElement
     private static readonly Pen RayPen = Paint.FrozenPen(Paint.Solid(0xE7, 0xEA, 0xF0, 90), 1.5, true, new[] { 3.0, 4.0 });
     private static readonly Pen LockPen = Paint.FrozenPen(Paint.Good, 2.5);
     private static readonly Pen TargetPen = Paint.FrozenPen(Paint.Warn, 2);
+    private static readonly Pen SliderPen = Paint.FrozenPen(Paint.Good, 3);
+    private static readonly Pen SliderRail = Paint.FrozenPen(Paint.Solid(0x37, 0xD3, 0x9A, 140), 3);
+    private static readonly Pen SliderRailFaint = Paint.FrozenPen(Paint.Solid(0x37, 0xD3, 0x9A, 55), 2);
+    private static readonly Pen ArmingPen = Paint.FrozenPen(Paint.Accent, 3);
+    private static readonly Pen WaitingPen = Paint.FrozenPen(Paint.Warn, 3);
 
     private double _cx, _cy, _f;
 
@@ -111,6 +116,7 @@ public sealed class SkeletonView : FrameworkElement
             {
                 DrawBody(dc, state.Body, Vector3.Zero, true);
                 DrawRays(dc, state);
+                DrawSlider(dc, state);
             }
         }
         dc.Pop();
@@ -199,6 +205,52 @@ public sealed class SkeletonView : FrameworkElement
             if (end.Z < 0.3f) end = start + ray.Dir * MathF.Max(0.1f, (start.Z - 0.3f) / MathF.Max(0.05f, -ray.Dir.Z));
             if (Project(start, out var a, out _) && Project(end, out var b, out _)) dc.DrawLine(isLock ? LockPen : RayPen, a, b);
         }
+    }
+
+    /// <summary>
+    /// The hand slider: a ring filling up round the hand while it holds still, then a rail through where it took
+    /// hold, along the way it is being moved (both ways, faintly, until that is clear).
+    /// </summary>
+    private void DrawSlider(DrawingContext dc, LiveState state)
+    {
+        var slider = state.Slider;
+        if (slider == null || state.Body == null) return;
+        if (!Project(state.Body[BodyFrame.Arm(slider.Hand).Hand], out var hand, out double scale)) return;
+        double r = Math.Max(11, 0.075 * scale);
+        if (slider.Phase == SliderPhase.Arming)
+        {
+            DrawArc(dc, slider.WaitingForOpen ? WaitingPen : ArmingPen, hand, r, slider.Progress);
+            return;
+        }
+
+        void Rail(Vector3 dir, bool chosen)
+        {
+            if (Project(slider.Anchor - dir * 0.2f, out var a, out _) && Project(slider.Anchor + dir * 0.2f, out var b, out _))
+                dc.DrawLine(chosen ? SliderRail : SliderRailFaint, a, b);
+        }
+        if (slider.Axis != SliderAxis.Scrub) Rail(Vector3.UnitY, slider.Axis == SliderAxis.Volume);
+        if (slider.Axis != SliderAxis.Volume) Rail(slider.Right, slider.Axis == SliderAxis.Scrub);
+        dc.DrawEllipse(null, SliderPen, hand, r, r);
+    }
+
+    private static void DrawArc(DrawingContext dc, Pen pen, Point c, double r, double fraction)
+    {
+        fraction = Math.Clamp(fraction, 0, 1);
+        if (fraction <= 0.01) return;
+        if (fraction >= 0.995)
+        {
+            dc.DrawEllipse(null, pen, c, r, r);
+            return;
+        }
+        double angle = fraction * 2 * Math.PI;
+        var arc = new StreamGeometry();
+        using (var g = arc.Open())
+        {
+            g.BeginFigure(new Point(c.X, c.Y - r), false, false);
+            g.ArcTo(new Point(c.X + r * Math.Sin(angle), c.Y - r * Math.Cos(angle)), new Size(r, r), 0, fraction > 0.5, SweepDirection.Clockwise, true, false);
+        }
+        arc.Freeze();
+        dc.DrawGeometry(null, pen, arc);
     }
 }
 

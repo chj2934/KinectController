@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -146,6 +147,29 @@ public sealed class VoicemeeterClient : IDisposable
         }
     }
 
+    /// <summary>Reads one parameter as it is right now, e.g. <c>Strip[5].Gain</c>.</summary>
+    public float GetParameter(string name)
+    {
+        lock (_lock)
+        {
+            Connect();
+            _api.IsParametersDirty(); // refreshes the values the API hands out
+            if (_api.GetFloat(name, out float value) != 0) throw new VoicemeeterException($"Voicemeeter has no parameter “{name}”.");
+            return value;
+        }
+    }
+
+    public void SetParameter(string name, float value)
+    {
+        lock (_lock)
+        {
+            Connect();
+            int r = _api.SetParameters(name + "=" + value.ToString("0.###", CultureInfo.InvariantCulture) + ";");
+            if (r > 0) throw new VoicemeeterException($"Voicemeeter has no parameter “{name}”.");
+            if (r < 0) throw new VoicemeeterException(r == -2 ? "Voicemeeter is not running." : $"Voicemeeter did not take the change (code {r}).");
+        }
+    }
+
     public static List<(string Name, string Value)> Parse(string? script)
     {
         var result = new List<(string, string)>();
@@ -175,6 +199,38 @@ public sealed class VoicemeeterClient : IDisposable
             try { _api.Logout(); } catch (DllNotFoundException) { }
         }
     }
+}
+
+/// <summary>
+/// A Voicemeeter fader (a strip or a bus) as a volume for the hand slider. The slider's 0 to 1 runs from -60 dB
+/// (silent) to 0 dB, even steps in decibels, which is how loudness is heard. A fader already above 0 dB reads
+/// above 1 and is never pushed any higher.
+/// </summary>
+public sealed class VoicemeeterVolume : IVolumeControl
+{
+    public const float SilentDb = -60f;
+    private readonly VoicemeeterClient _vm;
+    private readonly string _parameter;
+
+    /// <param name="channel">"Strip[5]" or "Bus[0]".</param>
+    public VoicemeeterVolume(VoicemeeterClient vm, string channel, string? name = null)
+    {
+        if (!IsChannel(channel)) throw new ArgumentException($"Not a Voicemeeter strip or bus: “{channel}”.", nameof(channel));
+        _vm = vm;
+        _parameter = channel + ".Gain";
+        Name = "Voicemeeter " + (string.IsNullOrWhiteSpace(name) ? channel : name);
+    }
+
+    public string Name { get; }
+    public float Read() => ToLevel(_vm.GetParameter(_parameter));
+    public void Write(float level) => _vm.SetParameter(_parameter, MathF.Round(ToDb(level), 1));
+    public string Format(float level) => $"{ToDb(level):0.0} dB";
+
+    /// <summary>A strip or bus name such as "Strip[5]" or "Bus[0]" (and nothing that could smuggle in other settings).</summary>
+    public static bool IsChannel(string? id) => id != null && System.Text.RegularExpressions.Regex.IsMatch(id, @"^(Strip|Bus)\[\d{1,2}\]$");
+
+    public static float ToLevel(float db) => (db - SilentDb) / -SilentDb;
+    public static float ToDb(float level) => SilentDb + level * -SilentDb;
 }
 
 internal sealed class NativeVoicemeeterApi : IVoicemeeterApi
